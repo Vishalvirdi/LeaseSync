@@ -16,10 +16,10 @@ The build plan (stages 0–12) is `../LeaseSync — Build Plan (JavaScript stack
 
 ## Status (last updated 2026-11-30)
 
-- **Stage 1 (setup):** done. Playwright and a multi-stage Dockerfile were added.
-- **Stage 2 (accounts, households, tenancies):** done. 10/10 Playwright tests pass, and `docker build .` works.
-- **Stage 3 (Neon, Render, CI):** not started. This is the next stage.
-- Nothing from Stages 1–2 is committed yet. The current branch is `stage_4`, which has only the first commit.
+- **Stage 1 (setup):** done. Merged to `main` via PR #1.
+- **Stage 2 (accounts, households, tenancies):** done, and the CodeRabbit review fixes are in (commit `c44306a`). 12/12 Playwright tests pass, and `docker build .` works. It's pushed to `origin/stage_2`, but there's **no PR yet**.
+- **Stage 3 (Neon, Render, CI):** not started.
+- **Branches:** `main` (Stage 1), `stage_1` (merged) and `stage_2` (current). The local `stage_4` branch is a leftover that only has the first commit, so it can be deleted.
 
 ## Architecture
 
@@ -30,20 +30,25 @@ The build plan (stages 0–12) is `../LeaseSync — Build Plan (JavaScript stack
 - **Server, `server/src/`:**
   - `app.js` sets up helmet, JSON, and `/api/health`. For `/api` it adds the Origin and JSON-only check and express-session (stored in Postgres via connect-pg-simple). It mounts the routes, serves `client/dist`, and has an error handler that never sends stack traces.
   - `db.js` is the one Prisma client, using `@prisma/adapter-pg`.
-  - `routes/auth.js` handles register, login, logout and me (argon2, new session on login).
-  - `routes/tenancies.js` handles list, create, get and update, always filtered by `req.householdId`.
+  - `routes/auth.js` handles register, login, logout and me.
+    - Passwords use argon2, and login starts a new session.
+    - A duplicate email returns 409, including Prisma's P2002 error when two sign-ups race.
+    - `me` also checks the user is still a member of the session's household.
+  - `routes/tenancies.js` handles list, create, get and update. Every query, including the read-back after an update, is filtered by `req.householdId`.
   - `middleware/requireAuth.js` returns 401 if there's no session.
   - `middleware/security.js` has the Origin and JSON check and the login and register rate limits.
   - `lib/validate.js` is the Zod middleware: 400 with `fields` on bad input, cleaned data in `req.valid`.
 - **Database, `server/prisma/`:**
   - `schema.prisma` has User, Household, Membership (OWNER/MEMBER), Tenancy and Session (the `session` table).
-  - `seed.js` creates "Flat 2" for `demo@leasesync.test`.
+  - `seed.js` creates "Flat 2" for `demo@leasesync.test`. It never prints a password. Set `SEED_PASSWORD` in `server/.env` to be able to log in as the demo user.
   - The config is `server/prisma.config.js`, which loads `server/.env`.
 - **Client, `client/src/`:**
-  - `App.jsx` holds the router: `/`, `/register`, `/login` and `/tenancy`.
-  - `auth.jsx` provides AuthProvider and RequireLogin.
+  - `App.jsx` holds the router (`/`, `/register`, `/login`, `/tenancy`) and the header. If logout fails, the header shows an error and Try again, and the user stays logged in.
+  - `auth.jsx` provides AuthProvider, RequireLogin and GuestOnly. Both guards wait for the first `getMe()` check, so a slow check can't undo a sign-in.
   - `api.js` handles every fetch and throws `ApiError`.
-  - `pages/AuthForm.jsx` and `pages/MyTenancy.jsx` are the pages, and `components/Field.jsx` is the shared form field.
+  - `pages/AuthForm.jsx` is the login and register page.
+  - `pages/MyTenancy.jsx` loads with a state of `loading`, `ready` or `failed`, and offers retry on `failed`. The form only shows once it's ready, so a save never creates a duplicate tenancy. Fields lock while saving, and a deposit that isn't a number is rejected on the client.
+  - `components/Field.jsx` is the shared form field.
 - **Tests, `tests/`:**
   - `health.spec.js` and `auth.spec.js`.
   - `helpers.js` provides API clients that send an Origin header.
@@ -63,6 +68,7 @@ The build plan (stages 0–12) is `../LeaseSync — Build Plan (JavaScript stack
 - **Rate limits.** Login allows 5 failures per IP and email in 15 minutes. Register allows 10 per IP per hour, or 1000 in tests. The store is in memory, so Playwright always starts a fresh server.
 - **Unknown fields.** Tenancy input is `.strict()`, so sending `householdId` returns 400.
 - **React Router 8** was added to the client. It's in the build plan's stack.
+- **Commits from PowerShell.** Write multi-line commit messages to a file and run `git commit -F <file>`. A PowerShell here-string with quotes gets split into separate pathspecs.
 - **Dockerfile.** The build stage runs `npm run build` with a placeholder `DATABASE_URL`, which is needed only for `prisma generate`. The run stage copies `src/generated` and `client/dist` and runs as the `node` user.
 
 ## Known issues
@@ -71,13 +77,19 @@ The build plan (stages 0–12) is `../LeaseSync — Build Plan (JavaScript stack
 - **Blocked install scripts.** npm 12 blocks install scripts for argon2, prisma and @prisma/engines. Everything works anyway because argon2 ships prebuilt binaries and the Prisma engines are present. If a fresh install breaks, run `npm install-scripts ls`.
 - **Production migrations.** The production image doesn't include the `prisma` CLI, which is a dev dependency, so it can't run `migrate deploy` yet. This needs fixing in Stage 3.
 - **Login timing.** Login skips argon2 when the email doesn't exist, which is a small timing difference. Consider fixing it in the Stage 12 security review.
+- **Open comments from PR #1 (Stage 1, merged):**
+  - Add `AI_MODE: 'fake'` to the Playwright `webServer.env`.
+  - Reword the `docker-compose.yml` comment: localhost binding is safe on Docker Desktop, but on Linux it needs Docker Engine 28 or later.
+  - Already fixed: `reuseExistingServer` is now `false`.
+- **No GitHub CLI.** `gh` isn't installed, so read PR comments through the GitHub REST API instead. The CodeRabbit CLI is at `%LOCALAPPDATA%\Programs\coderabbit\coderabbit.exe`, but no local review results are saved for `stage_2`.
 - `docs/LEARNINGS.md` still has empty Stage 1 bullets, and Stage 2 isn't written up.
 
 ## Next steps
 
-1. Commit Stage 1 and Stage 2 on proper branches (`stage-01-setup` and `stage-02-accounts`) and merge them to `main`.
-2. Fill in `docs/LEARNINGS.md` for Stages 1 and 2.
-3. Start Stage 3:
+1. Open a PR for `stage_2`, let CodeRabbit review it, fix any valid findings, and merge when it's green.
+2. Fix the 2 open PR #1 comments: `AI_MODE: 'fake'` and the compose comment.
+3. Fill in `docs/LEARNINGS.md` for Stages 1 and 2.
+4. Start Stage 3 on a new branch (`stage_3`):
    - Set up a Neon project (region nearest the UK, 0.25 CU) with `DATABASE_URL` and `DIRECT_URL`.
    - Set up a Render Free web service from the Dockerfile, with the health check at `/api/health`.
    - Make the start script run `prisma migrate deploy` (the image will need the CLI).
