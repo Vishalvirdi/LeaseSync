@@ -1,0 +1,24 @@
+# Local development only: a Postgres database for LeaseSync.
+# Production uses Neon (see the build plan, Stage 3).
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: leasesync
+      POSTGRES_PASSWORD: leasesync # local only, never used in production
+      POSTGRES_DB: leasesync
+    ports:
+      # Bound to 127.0.0.1 so only this computer can reach it.
+      # Host port 5433 because a separate Windows Postgres already uses 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leasesync -d leasesync"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
