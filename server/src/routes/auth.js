@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { validate } from '../lib/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
-import { loginLimiter, registerLimiter } from '../middleware/security.js';
+import { loginIpLimiter, loginLimiter, registerLimiter } from '../middleware/security.js';
 
 export const authRouter = Router();
 
@@ -60,7 +60,7 @@ authRouter.post('/register', registerLimiter, validate(credentials), async (req,
   res.status(201).json({ user: { id: user.id, email: user.email } });
 });
 
-authRouter.post('/login', loginLimiter, validate(credentials), async (req, res) => {
+authRouter.post('/login', loginIpLimiter, loginLimiter, validate(credentials), async (req, res) => {
   const { email, password } = req.valid.body;
 
   const user = await prisma.user.findUnique({

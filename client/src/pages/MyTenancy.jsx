@@ -88,6 +88,20 @@ export default function MyTenancy() {
       setForm(fromServer(tenancy));
       setMessage('Saved');
     } catch (err) {
+      // A create with no clear answer (network drop or server error) may still
+      // have saved. Ask the server before allowing another create, so a retry
+      // updates that tenancy instead of making a duplicate.
+      const uncertainCreate = !tenancyId && !(err.status >= 400 && err.status < 500);
+      if (uncertainCreate) {
+        try {
+          const { tenancies } = await listTenancies();
+          if (tenancies[0]) setTenancyId(tenancies[0].id);
+          setMessage("Couldn't confirm your tenancy was saved. Please save again.");
+        } catch {
+          setLoadState('failed'); // can't tell: show the retry screen
+        }
+        return;
+      }
       setErrors(err.fields || {});
       setMessage(err.message);
     } finally {

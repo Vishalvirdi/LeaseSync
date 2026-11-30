@@ -40,6 +40,42 @@ test('UI: a deposit that is not a number is rejected, not saved as empty', async
   await expect(page.getByRole('status')).toHaveCount(0); // nothing was saved
 });
 
+test('UI: a lost reply to "create" does not make a duplicate tenancy', async ({ page }) => {
+  await page.goto('/register');
+  await page.getByLabel('Email').fill(newEmail());
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+
+  await page.getByLabel('Nickname').fill('Flat 2');
+  await page.getByLabel('Postcode').fill('M1 1AE');
+  await page.getByLabel('Start date').fill('2026-06-01');
+  await page.getByLabel('Rent (£)').fill('1150');
+
+  // The first create reaches the server, but the browser never gets the reply.
+  await page.route('**/api/tenancies', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fetch();
+    await route.abort('connectionreset');
+  }, { times: 1 });
+
+  await page.getByRole('button', { name: 'Save tenancy' }).click();
+  await expect(page.getByRole('status')).toHaveText(/Couldn't confirm/);
+
+  await page.getByRole('button', { name: 'Save tenancy' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+
+  const { tenancies } = await (await page.request.get('/api/tenancies')).json();
+  expect(tenancies).toHaveLength(1);
+});
+
+test('API: a huge email on login is rejected without a crash', async () => {
+  const api = await apiClient();
+  const res = await api.post('/api/auth/login', {
+    data: { email: `${'a'.repeat(90_000)}@example.test`, password: PASSWORD },
+  });
+  expect(res.status()).toBe(400);
+});
+
 test('API: registering the same email twice gets 409', async () => {
   const { email } = await registeredClient();
   const api = await apiClient();

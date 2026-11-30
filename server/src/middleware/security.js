@@ -21,16 +21,32 @@ export function sameOriginJsonOnly(req, res, next) {
 
 const isTest = process.env.NODE_ENV === 'test';
 
-// Login: 5 wrong passwords per email per IP in 15 minutes; the 6th gets 429.
-// Successful logins don't count.
+// Login, first gate: at most 50 login requests per IP in 15 minutes,
+// whatever email they use. This caps how many limiter keys one IP can create.
+export const loginIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: isTest ? 1000 : 50,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many attempts. Try again in 15 minutes.' },
+});
+
+// Only a real-looking email goes into a limiter key; anything else (not a
+// string, or longer than any valid email) shares one short key. Zod rejects
+// those requests straight after with a 400.
+function emailForKey(email) {
+  return typeof email === 'string' && email.length <= 254 ? email.toLowerCase() : '(invalid)';
+}
+
+// Login, second gate: 5 wrong passwords per email per IP in 15 minutes;
+// the 6th gets 429. Successful logins don't count.
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   skipSuccessfulRequests: true,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  keyGenerator: (req) =>
-    `${ipKeyGenerator(req.ip)}|${String(req.body?.email ?? '').toLowerCase()}`,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${emailForKey(req.body?.email)}`,
   message: { error: 'Too many attempts. Try again in 15 minutes.' },
 });
 
