@@ -1,0 +1,90 @@
+// LeaseSync database. Money is stored in pence (whole numbers), never floats.
+// Privacy: no full address and no bank details are ever stored.
+
+// Prisma 7 writes the client as generated .ts files; Node 24 runs them
+// directly. We never edit them, and our own code stays plain JavaScript.
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
+enum RentFrequency {
+  MONTHLY
+  WEEKLY
+}
+
+enum TenancyStatus {
+  ACTIVE
+  ENDED
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  memberships  Membership[]
+}
+
+// A household is the group that shares a tenancy (you, later your flatmates).
+model Household {
+  id          String       @id @default(cuid())
+  name        String
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+  tenancies   Tenancy[]
+}
+
+// Links a user to a household. Deleting either side deletes the link.
+model Membership {
+  userId      String
+  householdId String
+  role        Role      @default(OWNER)
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@id([userId, householdId])
+  @@index([householdId])
+}
+
+model Tenancy {
+  id            String        @id @default(cuid())
+  householdId   String
+  household     Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  nickname      String // e.g. "Flat 2" — not the address
+  postcode      String
+  startDate     DateTime      @db.Date
+  rentPence     Int
+  rentFrequency RentFrequency @default(MONTHLY)
+  rentDueDay    Int // MONTHLY: 1–31 (day of month). WEEKLY: 1–7 (Mon=1)
+  depositPence  Int?
+  depositScheme String?
+  status        TenancyStatus @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([householdId])
+}
+
+// Login sessions, used by connect-pg-simple. Defined here so Prisma
+// migrations own the table instead of trying to delete it.
+model Session {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "IDX_session_expire")
+  @@map("session")
+}

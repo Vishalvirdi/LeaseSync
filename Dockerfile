@@ -1,4 +1,4 @@
-# ---- Stage 1: build the React app ----
+# ---- Stage 1: build the React app and generate the Prisma client ----
 FROM node:24-alpine AS build
 WORKDIR /app
 
@@ -9,7 +9,11 @@ COPY server/package.json server/
 RUN npm ci
 
 COPY client/ client/
-RUN npm run build
+COPY server/prisma server/prisma
+COPY server/prisma.config.js server/
+# `prisma generate` reads the config, which needs a DATABASE_URL to exist.
+# It doesn't connect, so a placeholder is fine; the real one is set at runtime.
+RUN DATABASE_URL=postgresql://build:build@localhost:5432/build npm run build
 
 # ---- Stage 2: the small image that actually runs ----
 FROM node:24-alpine AS run
@@ -23,6 +27,7 @@ COPY server/package.json server/
 RUN npm ci --omit=dev --workspace server && npm cache clean --force
 
 COPY server/ server/
+COPY --from=build /app/server/src/generated server/src/generated
 COPY --from=build /app/client/dist client/dist
 
 # Don't run as root inside the container.

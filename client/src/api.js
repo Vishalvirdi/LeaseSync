@@ -1,6 +1,34 @@
 // All calls to our own server go through here.
-export async function getHealth() {
-  const res = await fetch('/api/health');
-  if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
-  return res.json();
+// The session cookie is sent automatically because it's the same site.
+
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.error || `Request failed (${status})`);
+    this.status = status;
+    this.fields = body?.fields || {};
+  }
 }
+
+async function request(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
+export const getHealth = () => request('GET', '/api/health');
+
+export const register = (email, password) =>
+  request('POST', '/api/auth/register', { email, password });
+export const login = (email, password) =>
+  request('POST', '/api/auth/login', { email, password });
+export const logout = () => request('POST', '/api/auth/logout', {});
+export const getMe = () => request('GET', '/api/auth/me');
+
+export const listTenancies = () => request('GET', '/api/tenancies');
+export const createTenancy = (t) => request('POST', '/api/tenancies', t);
+export const updateTenancy = (id, t) => request('PUT', `/api/tenancies/${id}`, t);
