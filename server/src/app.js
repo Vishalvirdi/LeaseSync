@@ -1,8 +1,16 @@
 import express from 'express';
 import helmet from 'helmet';
+import session from 'express-session';
+import connectPgSimple from 'connect-pg-simple';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { sameOriginJsonOnly } from './middleware/security.js';
+import { authRouter } from './routes/auth.js';
+import { tenanciesRouter } from './routes/tenancies.js';
+
+const isProduction = process.env.NODE_ENV === 'production';
+const PgStore = connectPgSimple(session);
 
 // Where the built React app lives (created by `npm run build`).
 const clientDist = path.resolve(
@@ -11,15 +19,46 @@ const clientDist = path.resolve(
 );
 
 export function createApp() {
+  if (!process.env.SESSION_SECRET) {
+    throw new Error('SESSION_SECRET is not set (see .env.example)');
+  }
+
   const app = express();
 
   app.disable('x-powered-by');
+  // On Render the app sits behind one proxy; this makes req.ip, req.protocol
+  // and secure cookies work correctly there.
+  if (isProduction) app.set('trust proxy', 1);
   app.use(helmet());
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/health', (req, res) => {
     res.json({ ok: true });
   });
+
+  app.use('/api', sameOriginJsonOnly);
+  app.use(
+    '/api',
+    session({
+      name: 'sid',
+      secret: process.env.SESSION_SECRET,
+      store: new PgStore({
+        conString: process.env.DATABASE_URL,
+        tableName: 'session', // created by the Prisma migration
+      }),
+      resave: false,
+      saveUninitialized: false, // no cookie until someone logs in
+      cookie: {
+        httpOnly: true, // JavaScript in the page can't read it
+        sameSite: 'lax',
+        secure: isProduction, // HTTPS only on the live site
+        maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      },
+    })
+  );
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/tenancies', tenanciesRouter);
 
   // Unknown /api routes get a JSON 404, never the React page.
   app.use('/api', (req, res) => {
@@ -37,8 +76,10 @@ export function createApp() {
 
   // Last stop for errors: log on the server, never send a stack trace.
   app.use((err, req, res, next) => {
-    console.error(err.message);
-    res.status(err.status || 500).json({ error: 'Something went wrong' });
+    // Log the error type only: messages can contain user data.
+    console.error(`${req.method} ${req.path} failed: ${err.name}`);
+    const status = err.status || 500;
+    res.status(status).json({ error: status === 400 ? 'Bad request' : 'Something went wrong' });
   });
 
   return app;
