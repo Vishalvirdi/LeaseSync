@@ -94,7 +94,9 @@ tenanciesRouter.put(
       data: toData(req.valid.body),
     });
     if (count === 0) return res.status(404).json({ error: 'Not found' });
-    const row = await prisma.tenancy.findUnique({ where: { id: req.valid.params.id } });
+    const row = await prisma.tenancy.findFirst({
+      where: { id: req.valid.params.id, householdId: req.householdId },
+    });
     res.json({ tenancy: toJson(row) });
   }
 );

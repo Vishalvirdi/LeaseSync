@@ -5,8 +5,9 @@ import { randomBytes } from 'node:crypto';
 import { prisma } from '../src/db.js';
 
 const email = 'demo@leasesync.test';
-// No password in code: use SEED_PASSWORD from .env, or make a random one.
-const password = process.env.SEED_PASSWORD || randomBytes(9).toString('base64url');
+// No password in code or logs. Set SEED_PASSWORD in server/.env to choose
+// one you can log in with; otherwise a random, unknown one is used.
+const password = process.env.SEED_PASSWORD || randomBytes(24).toString('base64url');
 
 const passwordHash = await argon2.hash(password);
 const user = await prisma.user.upsert({
@@ -40,5 +41,9 @@ await prisma.tenancy.create({
   },
 });
 
-console.log(`Seeded "Flat 2". Log in as ${email} with password: ${password}`);
+console.log(
+  process.env.SEED_PASSWORD
+    ? `Seeded "Flat 2" for ${email} (password from SEED_PASSWORD).`
+    : `Seeded "Flat 2" for ${email}. Set SEED_PASSWORD in server/.env to log in as this user.`
+);
 await prisma.$disconnect();

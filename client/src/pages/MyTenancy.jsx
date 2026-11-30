@@ -38,27 +38,38 @@ export default function MyTenancy() {
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // 'loading' → 'ready', or 'failed'. The form only shows once 'ready', so we
+  // always know whether to update the existing tenancy or create a new one.
+  const [loadState, setLoadState] = useState('loading');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  function load() {
+    setLoadState('loading');
     listTenancies()
       .then(({ tenancies }) => {
         if (tenancies[0]) {
           setTenancyId(tenancies[0].id);
           setForm(fromServer(tenancies[0]));
         }
+        setLoadState('ready');
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => setLoadState('failed'));
+  }
+
+  useEffect(load, []);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
   async function onSubmit(e) {
     e.preventDefault();
-    setBusy(true);
     setErrors({});
     setMessage(null);
+    // A deposit that isn't a number would otherwise be sent as "no deposit".
+    if (form.deposit.trim() !== '' && toPence(form.deposit) === null) {
+      setErrors({ depositPence: ['Enter an amount, e.g. 1326.00'] });
+      return;
+    }
+    setBusy(true);
     const body = {
       nickname: form.nickname,
       postcode: form.postcode,
@@ -84,7 +95,15 @@ export default function MyTenancy() {
     }
   }
 
-  if (loading) return <p className="text-slate-600">Loading…</p>;
+  if (loadState === 'loading') return <p className="text-slate-600">Loading…</p>;
+  if (loadState === 'failed') {
+    return (
+      <div role="alert" className="space-y-3">
+        <p className="text-red-700">Couldn't load your tenancy.</p>
+        <button onClick={load} className={buttonClass}>Try again</button>
+      </div>
+    );
+  }
 
   const weekly = form.rentFrequency === 'WEEKLY';
   const err = (k) => errors[k]?.[0];
@@ -99,7 +118,8 @@ export default function MyTenancy() {
       </div>
 
       <form onSubmit={onSubmit} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
+        {/* Fields are locked while saving, so the reply can't overwrite newer edits. */}
+        <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
           <Field label="Nickname" error={err('nickname')}>
             <input className={inputClass} required placeholder="e.g. Flat 2"
               value={form.nickname} onChange={set('nickname')} />
@@ -143,7 +163,7 @@ export default function MyTenancy() {
             <input className={inputClass} placeholder="e.g. DPS, TDS, mydeposits"
               value={form.depositScheme} onChange={set('depositScheme')} />
           </Field>
-        </div>
+        </fieldset>
 
         <div className="flex items-center gap-3">
           <button type="submit" disabled={busy} className={buttonClass}>

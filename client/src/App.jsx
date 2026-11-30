@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { getHealth, logout } from './api.js';
-import { AuthProvider, RequireLogin, useAuth } from './auth.jsx';
+import { AuthProvider, GuestOnly, RequireLogin, useAuth } from './auth.jsx';
 import AuthForm from './pages/AuthForm.jsx';
 import MyTenancy from './pages/MyTenancy.jsx';
 
@@ -42,9 +42,16 @@ function Home() {
 function Header() {
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
   async function onLogout() {
-    await logout();
+    setLogoutFailed(false);
+    try {
+      await logout();
+    } catch {
+      setLogoutFailed(true); // still logged in on the server: keep the user
+      return;
+    }
     setUser(null);
     navigate('/login');
   }
@@ -56,7 +63,12 @@ function Header() {
         {user ? (
           <div className="flex items-center gap-4 text-sm">
             <Link to="/tenancy">My tenancy</Link>
-            <button onClick={onLogout} className="underline">Log out</button>
+            {logoutFailed && (
+              <span role="alert" className="text-red-700">Couldn't log out.</span>
+            )}
+            <button onClick={onLogout} className="underline">
+              {logoutFailed ? 'Try again' : 'Log out'}
+            </button>
           </div>
         ) : (
           user === null && (
@@ -69,13 +81,6 @@ function Header() {
       </nav>
     </header>
   );
-}
-
-// Logged-in users who open /login or /register go straight to their tenancy.
-function GuestOnly({ children }) {
-  const { user } = useAuth();
-  if (user) return <Navigate to="/tenancy" replace />;
-  return children;
 }
 
 export default function App() {

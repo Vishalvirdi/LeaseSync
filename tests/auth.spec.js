@@ -23,6 +23,30 @@ test('UI: register, add a tenancy, refresh, still logged in', async ({ page }) =
   await expect(page.getByLabel('Rent (£)')).toHaveValue('1150.00');
 });
 
+test('UI: a deposit that is not a number is rejected, not saved as empty', async ({ page }) => {
+  await page.goto('/register');
+  await page.getByLabel('Email').fill(newEmail());
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+
+  await page.getByLabel('Nickname').fill('Flat 2');
+  await page.getByLabel('Postcode').fill('M1 1AE');
+  await page.getByLabel('Start date').fill('2026-06-01');
+  await page.getByLabel('Rent (£)').fill('1150');
+  await page.getByLabel('Deposit (£, optional)').fill('about a grand');
+  await page.getByRole('button', { name: 'Save tenancy' }).click();
+
+  await expect(page.getByText('Enter an amount, e.g. 1326.00')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0); // nothing was saved
+});
+
+test('API: registering the same email twice gets 409', async () => {
+  const { email } = await registeredClient();
+  const api = await apiClient();
+  const res = await api.post('/api/auth/register', { data: { email, password: PASSWORD } });
+  expect(res.status()).toBe(409);
+});
+
 test('API: logged out gets 401', async () => {
   const api = await apiClient();
   expect((await api.get('/api/tenancies')).status()).toBe(401);

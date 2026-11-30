@@ -35,16 +35,26 @@ authRouter.post('/register', registerLimiter, validate(credentials), async (req,
   }
 
   const passwordHash = await argon2.hash(password);
-  const user = await prisma.user.create({
-    data: {
-      email,
-      passwordHash,
-      memberships: {
-        create: { role: 'OWNER', household: { create: { name: 'My household' } } },
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        email,
+        passwordHash,
+        memberships: {
+          create: { role: 'OWNER', household: { create: { name: 'My household' } } },
+        },
       },
-    },
-    include: { memberships: true },
-  });
+      include: { memberships: true },
+    });
+  } catch (err) {
+    // Two sign-ups with the same email at the same moment: the database's
+    // unique rule (P2002) catches the second one.
+    if (err.code === 'P2002') {
+      return res.status(409).json({ error: 'That email is already registered' });
+    }
+    throw err;
+  }
 
   await startSession(req, user, user.memberships[0].householdId);
   res.status(201).json({ user: { id: user.id, email: user.email } });
@@ -76,8 +86,9 @@ authRouter.post('/logout', (req, res, next) => {
 });
 
 authRouter.get('/me', requireAuth, async (req, res) => {
-  const user = await prisma.user.findUnique({
-    where: { id: req.userId },
+  // Also check the user still belongs to the session's household.
+  const user = await prisma.user.findFirst({
+    where: { id: req.userId, memberships: { some: { householdId: req.householdId } } },
     select: { id: true, email: true },
   });
   if (!user) return res.status(401).json({ error: 'Please log in' });
