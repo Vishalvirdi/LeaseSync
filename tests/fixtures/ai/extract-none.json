@@ -1,0 +1,17 @@
+{
+  "rentPence": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "rentFrequency": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "rentDueDay": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "startDate": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "depositPence": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "depositScheme": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "noticeToLeave": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "repairs": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "bills": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "councilTax": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "garden": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "pets": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "fixedTerm": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "breakClause": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "rentReview": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 }
+}

@@ -136,9 +136,36 @@ model Document {
   name       String // redacted original file name
   pageCount  Int
   receivedAt DateTime       @default(now())
+  extractedAt DateTime? // when the AI last read its terms
   pages      Page[]
+  terms      Term[]
 
   @@index([tenancyId])
+}
+
+enum TermStatus {
+  PENDING // waiting for the user to check it
+  CONFIRMED // checked (and maybe edited); copied onto the tenancy if relevant
+  SKIPPED
+}
+
+// A key term the AI read from an agreement (Stage 6). Only kept if its quote
+// was found on the page it names. Nothing reaches the tenancy until the user
+// confirms it.
+model Term {
+  id          String     @id @default(cuid())
+  documentId  String
+  document    Document   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  key         String // see server/src/ai/terms.js
+  value       Json // what the AI read
+  editedValue Json? // what the user changed it to, if they edited it
+  quote       String
+  page        Int
+  confidence  Float
+  status      TermStatus @default(PENDING)
+  createdAt   DateTime   @default(now())
+
+  @@unique([documentId, key])
 }
 
 model Page {

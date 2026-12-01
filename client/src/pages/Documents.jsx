@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { deleteDocument, getDocument, listDocuments, uploadDocument } from '../api.js';
+import { deleteDocument, extractDocumentTerms, getDocument, listDocuments, uploadDocument } from '../api.js';
 import { useTenancy } from '../tenancy.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { buttonClass, inputClass } from '../components/Field.jsx';
@@ -13,9 +13,9 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 20; // server: up to 10 PDFs, or up to 20 photos
 
 const STATUS = {
-  NEW: { label: 'Text read', tone: 'bg-teal-50 text-teal-800 ring-teal-100' },
-  DONE: { label: 'Terms extracted', tone: 'bg-emerald-50 text-emerald-800 ring-emerald-100' },
-  FAILED: { label: "Couldn't read", tone: 'bg-red-50 text-red-700 ring-red-100' },
+  NEW: { label: 'Text read', tone: 'bg-slate-100 text-slate-700 ring-slate-200' },
+  DONE: { label: 'Terms read', tone: 'bg-teal-50 text-teal-800 ring-teal-100' },
+  FAILED: { label: "AI couldn't read it", tone: 'bg-red-50 text-red-700 ring-red-100' },
 };
 const KIND = { AGREEMENT: 'Agreement', LETTER: 'Letter' };
 
@@ -31,6 +31,8 @@ export default function Documents() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [reading, setReading] = useState(() => new Set()); // documents the AI is reading now
+  const [aiNote, setAiNote] = useState(null);
 
   // Reload when the tenancy chosen in the sidebar changes; ignore late replies.
   const load = useCallback(() => {
@@ -61,6 +63,34 @@ export default function Documents() {
         </Link>
       </div>
     );
+  }
+
+  // After an upload, the AI reads each agreement's terms, one at a time.
+  // The upload itself is already saved; this can be retried from Review.
+  async function onUploaded(uploaded) {
+    load();
+    setOpenId(uploaded[0].id);
+    const agreementsUp = uploaded.filter((d) => d.kind === 'AGREEMENT');
+    if (agreementsUp.length === 0) return;
+    setReading(new Set(agreementsUp.map((d) => d.id)));
+    setAiNote('Reading the key terms with AI…');
+    let found = 0;
+    let problem = null;
+    for (const d of agreementsUp) {
+      try {
+        const result = await extractDocumentTerms(tenancy.id, d.id);
+        found += result.terms.length;
+      } catch (err) {
+        problem = err.message;
+      }
+      setReading((prev) => {
+        const next = new Set(prev);
+        next.delete(d.id);
+        return next;
+      });
+    }
+    setAiNote(problem ?? `${found} key terms are ready to review.`);
+    load();
   }
 
   function askDelete(doc) {
@@ -105,7 +135,14 @@ export default function Documents() {
         </span>
       </div>
 
-      {tenancy && <UploadCard tenancyId={tenancy.id} onUploaded={(uploaded) => { load(); setOpenId(uploaded[0].id); }} />}
+      {tenancy && <UploadCard tenancyId={tenancy.id} onUploaded={onUploaded} />}
+
+      {aiNote && (
+        <p aria-live="polite" data-testid="ai-note"
+          className="rounded-xl bg-white px-4 py-2 text-sm text-slate-700 shadow-sm ring-1 ring-slate-200/70">
+          {aiNote}
+        </p>
+      )}
 
       <div className="flex items-start gap-3 rounded-2xl bg-teal-50/60 px-5 py-4 text-sm text-slate-700 ring-1 ring-teal-100">
         <LockIcon className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
@@ -157,8 +194,13 @@ export default function Documents() {
                   </p>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${STATUS[d.status].tone}`}>
-                  {STATUS[d.status].label}
+                  {reading.has(d.id) ? 'Reading terms…' : d.kind === 'LETTER' && d.status === 'NEW' ? 'Text read' : STATUS[d.status].label}
                 </span>
+                {d.kind === 'AGREEMENT' && (
+                  <Link to={`/review?doc=${d.id}`} className="text-sm font-semibold text-teal-700 hover:underline">
+                    Review terms
+                  </Link>
+                )}
                 <button onClick={() => setOpenId(openId === d.id ? null : d.id)} className="text-sm font-semibold text-teal-700 hover:underline">
                   {openId === d.id ? 'Close' : 'View pages'}
                 </button>
@@ -193,8 +235,9 @@ export default function Documents() {
       />
 
       <p className="text-xs text-slate-500">
-        Reading the terms out of your agreement (rent, deposit, notice, repairs) arrives in the next update.
-        Until then, documents show as <strong>Text read</strong>.
+        After an agreement is uploaded, AI reads its key terms (rent, deposit, notice, repairs) from the cleaned text.
+        Check them on the <Link to="/review" className="font-medium text-teal-700 underline">Review</Link> page before they're used.
+        Letters are read in a later update.
       </p>
 
       <p className="rounded-2xl bg-white/70 px-5 py-4 text-center text-xs text-slate-500 ring-1 ring-slate-200/70">

@@ -29,6 +29,10 @@ export default defineConfig({
     env: {
       PORT: String(PORT),
       NODE_ENV: 'test',
+      // Never call the real Gemini from tests: answers come from
+      // tests/fixtures/ai/ (set here, so a developer's .env can't override it).
+      AI_MODE: 'fake',
+      GEMINI_API_KEY: '',
       DATABASE_URL: process.env.TEST_DATABASE_URL,
       SESSION_SECRET: 'test-only-session-secret-not-used-anywhere-real',
     },
