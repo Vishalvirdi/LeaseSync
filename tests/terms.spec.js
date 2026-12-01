@@ -137,6 +137,64 @@ test('API: an agreement with nothing to find gives zero terms (not an error)', a
   expect((await res.json()).terms).toEqual([]);
 });
 
+test('UI: switching agreement in Review shows that agreement\'s terms', async ({ page }) => {
+  await page.goto('/register');
+  await page.getByLabel('Email address').fill(newEmail());
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+  const origin = new URL(page.url()).origin;
+  const { tenancy } = await (await page.request.post('/api/tenancies', { data: FLAT, headers: { origin } })).json();
+  // Two agreements: one fully read, one where only the start date survives.
+  for (const [name, fixture] of [['good.pdf', 'extract-good'], ['partial.pdf', 'extract-bad-quote']]) {
+    const up = await page.request.post(`/api/tenancies/${tenancy.id}/documents`, {
+      headers: { origin },
+      multipart: { files: { name, mimeType: 'application/pdf', buffer: makeTermsAgreement(fixture) } },
+    });
+    const doc = (await up.json()).documents[0];
+    await page.request.post(`/api/tenancies/${tenancy.id}/documents/${doc.id}/extract`, { headers: { origin }, data: {} });
+  }
+
+  await page.goto('/review');
+  const picker = page.getByRole('combobox', { name: 'Agreement' });
+  await picker.selectOption({ label: 'good.pdf (4 pages)' });
+  await expect(page.getByTestId('progress')).toHaveText('0 of 15 terms confirmed');
+  await picker.selectOption({ label: 'partial.pdf (4 pages)' });
+  await expect(page.getByTestId('progress')).toHaveText('0 of 1 terms confirmed');
+  await expect(page.getByRole('listitem', { name: 'Start date' })).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Rent amount' })).toHaveCount(0);
+  await expect(page.getByTestId('page-loader')).toHaveCount(0); // loader gone afterwards
+});
+
+test('UI: if the AI is busy, the progress card says so and offers Try again', async ({ page }) => {
+  await page.goto('/register');
+  await page.getByLabel('Email address').fill(newEmail());
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+  const origin = new URL(page.url()).origin;
+  await page.request.post('/api/tenancies', { data: FLAT, headers: { origin } });
+
+  await page.getByRole('link', { name: 'Documents' }).first().click();
+  await page.getByLabel('Choose files').setInputFiles({
+    name: 'agreement.pdf', mimeType: 'application/pdf', buffer: makeTermsAgreement('busy'),
+  });
+  await page.getByRole('button', { name: 'Upload and read' }).click();
+
+  const progress = page.getByRole('region', { name: 'Progress' });
+  await expect(progress.getByText('Something needs your attention')).toBeVisible();
+  await expect(page.getByTestId('progress-message')).toContainText('very busy');
+  // Upload steps are done; the AI step is the one that needs attention.
+  await expect(progress.getByText('(done)')).toHaveCount(3);
+  await expect(progress.getByRole('button', { name: 'Try again' })).toBeVisible();
+  // The document itself was saved.
+  await expect(page.getByRole('button', { name: 'agreement.pdf', exact: true })).toBeVisible();
+});
+
 test('UI: upload an agreement, review terms beside the page, confirm one, edit one', async ({ page }) => {
   await page.goto('/register');
   await page.getByLabel('Email address').fill(newEmail());
@@ -157,9 +215,13 @@ test('UI: upload an agreement, review terms beside the page, confirm one, edit o
   });
   await page.getByLabel(/Other names to hide/).fill('Pat Morgan');
   await page.getByRole('button', { name: 'Upload and read' }).click();
-  await expect(page.getByTestId('ai-note')).toHaveText('15 key terms are ready to review.');
+  // The progress card ticks through its steps, then offers Review.
+  const progress = page.getByRole('region', { name: 'Progress' });
+  await expect(progress).toBeVisible();
+  await expect(page.getByTestId('progress-message')).toHaveText('15 key terms are ready to review.');
+  await expect(progress.getByText('(done)')).toHaveCount(5);
 
-  await page.getByRole('link', { name: 'Review terms' }).click();
+  await progress.getByRole('link', { name: 'Review terms' }).click();
   await expect(page.getByRole('heading', { name: 'Review extracted terms' })).toBeVisible();
   await expect(page.getByTestId('progress')).toHaveText('0 of 15 terms confirmed');
 

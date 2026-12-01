@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router';
 import {
   confirmTerm, extractDocumentTerms, getDocument, getTerms, listDocuments, skipTerm,
 } from '../api.js';
+import AiProgress from '../components/AiProgress.jsx';
+import PageLoader, { SWITCH_LOADER_MS, useMinimumLoading } from '../components/PageLoader.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { buttonClass, inputClass } from '../components/Field.jsx';
 import { ArrowRightIcon, CheckCircleIcon, FileIcon, ShieldIcon, SparkleIcon } from '../components/icons.jsx';
@@ -12,6 +14,7 @@ import { useTenancy } from '../tenancy.jsx';
 const SHELTER = 'https://england.shelter.org.uk/housing_advice';
 const CITIZENS_ADVICE = 'https://www.citizensadvice.org.uk/housing/';
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const READ_STEPS = ['Sending the cleaned text to AI', 'Reading the key terms', 'Checking every quote against its page'];
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) || n % 10 > 3 ? 0 : n % 10]}`;
 
 // How a term's value reads on screen.
@@ -35,6 +38,9 @@ export default function Review() {
   const [params, setParams] = useSearchParams();
   const [agreements, setAgreements] = useState(null);
   const [failed, setFailed] = useState(false);
+  // Set once the user picks another agreement from the dropdown, so the
+  // switch shows its own short loader (the first open uses the page loader).
+  const [switched, setSwitched] = useState(false);
 
   // The tenancy's agreements (letters are read in a later stage).
   useEffect(() => {
@@ -52,7 +58,7 @@ export default function Review() {
     : agreements?.[0]?.id;
 
   if (tenancies === null || (tenancy && agreements === null && !failed)) {
-    return <p className="text-slate-600">Loading…</p>;
+    return <PageLoader label="Loading your terms" />;
   }
   if (failed) return <p role="alert" className="text-red-700">Couldn't load your documents.</p>;
   if (!tenancy || agreements.length === 0) {
@@ -75,20 +81,27 @@ export default function Review() {
       tenancy={tenancy}
       documentId={docId}
       agreements={agreements}
-      onPick={(id) => setParams({ doc: id })}
+      minLoadingMs={switched ? SWITCH_LOADER_MS : 0}
+      onPick={(id) => {
+        setSwitched(true);
+        setParams({ doc: id });
+      }}
     />
   );
 }
 
-function ReviewDocument({ tenancy, documentId, agreements, onPick }) {
+function ReviewDocument({ tenancy, documentId, agreements, minLoadingMs, onPick }) {
   const { refresh } = useTenancy();
   const [data, setData] = useState(null);
   const [pages, setPages] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | failed
   const [reading, setReading] = useState(false);
   const [aiMessage, setAiMessage] = useState(null);
+  const [progress, setProgress] = useState(null); // the AI progress card, or null
   const [selectedId, setSelectedId] = useState(null);
   const [askReadAgain, setAskReadAgain] = useState(false);
+  // Opening an agreement: a centred loader, for at least minLoadingMs.
+  const opening = useMinimumLoading(state === 'loading', minLoadingMs, documentId);
 
   const load = useCallback(async () => {
     setState('loading');
@@ -107,17 +120,24 @@ function ReviewDocument({ tenancy, documentId, agreements, onPick }) {
     setAskReadAgain(false);
     setReading(true);
     setAiMessage(null);
+    setProgress({ current: 0, startedAt: Date.now(), state: 'working' });
+    const tick = setTimeout(() => setProgress((p) => (p && p.state === 'working' ? { ...p, current: 1 } : p)), 600);
     try {
       const result = await extractDocumentTerms(tenancy.id, documentId);
+      clearTimeout(tick);
+      setProgress((p) => ({ ...p, current: 2 }));
+      await new Promise((r) => setTimeout(r, 500));
       setData(result);
       setSelectedId(result.terms[0]?.id ?? null);
+      setProgress(null);
       setAiMessage(
         result.dropped
           ? `${result.terms.length} terms read. ${result.dropped} more were left out because their quote wasn't on the page.`
           : `${result.terms.length} terms read.`
       );
     } catch (err) {
-      setAiMessage(err.message);
+      clearTimeout(tick);
+      setProgress((p) => ({ ...p, state: 'error', message: err.message }));
     } finally {
       setReading(false);
     }
@@ -149,7 +169,7 @@ function ReviewDocument({ tenancy, documentId, agreements, onPick }) {
             Check each term against its quote. Nothing reaches your tenancy until you confirm it.
           </p>
         </div>
-        {data && data.progress.total > 0 && <Progress progress={data.progress} />}
+        {!opening && data && data.progress.total > 0 && <Progress progress={data.progress} />}
       </div>
 
       {agreements.length > 1 && (
@@ -169,9 +189,9 @@ function ReviewDocument({ tenancy, documentId, agreements, onPick }) {
           <button onClick={load} className={buttonClass}>Try again</button>
         </div>
       )}
-      {state === 'loading' && <p className="text-slate-600">Loading…</p>}
+      {opening && state !== 'failed' && <PageLoader label="Opening agreement" />}
 
-      {state === 'ready' && doc && (
+      {!opening && state === 'ready' && doc && (
         <>
           {/* ---- Not read yet / read again ---- */}
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-5 py-4 shadow-sm ring-1 ring-slate-200/70">
@@ -192,6 +212,23 @@ function ReviewDocument({ tenancy, documentId, agreements, onPick }) {
             </button>
             {aiMessage && <p aria-live="polite" className="basis-full text-sm text-slate-600" data-testid="ai-message">{aiMessage}</p>}
           </div>
+
+          {progress && (
+            <AiProgress
+              title="Reading the key terms"
+              steps={READ_STEPS}
+              current={progress.current}
+              startedAt={progress.startedAt}
+              state={progress.state}
+              message={progress.message}
+              action={progress.state === 'error' && (
+                <div className="flex gap-2">
+                  <button onClick={read} className={buttonClass}>Try again</button>
+                  <button onClick={() => setProgress(null)} className="text-sm text-slate-500 hover:text-slate-800">Dismiss</button>
+                </div>
+              )}
+            />
+          )}
 
           {doc.extractedAt && terms.length === 0 && (
             <p className="rounded-2xl bg-white px-5 py-8 text-center text-slate-600 shadow-sm ring-1 ring-slate-200/70">

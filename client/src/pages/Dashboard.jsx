@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTenancy } from '../tenancy.jsx';
+import PageLoader from '../components/PageLoader.jsx';
 import { Link } from 'react-router';
 import { getDashboard } from '../api.js';
 import { buttonClass } from '../components/Field.jsx';
@@ -49,7 +50,7 @@ export default function Dashboard() {
   }, [tenancies, currentId]);
   useEffect(load, [load]);
 
-  if (state === 'loading' || !data) return <p className="text-slate-600">Loading…</p>;
+  if (state === 'loading' || !data) return <PageLoader label="Loading your home" />;
   if (state === 'failed') {
     return (
       <div role="alert" className="space-y-3">

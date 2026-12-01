@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Navigate } from 'react-router';
 import { getMe } from './api.js';
+import PageLoader from './components/PageLoader.jsx';
 
 // Who is logged in, shared with every page.
 const AuthContext = createContext(null);
@@ -25,7 +26,7 @@ export const useAuth = () => useContext(AuthContext);
 // someone who has just signed in.
 export function GuestOnly({ children }) {
   const { user } = useAuth();
-  if (user === undefined) return <p className="p-4 text-slate-600">Loading…</p>;
+  if (user === undefined) return <PageLoader fullScreen />;
   if (user) return <Navigate to="/" replace />;
   return children;
 }
@@ -33,7 +34,7 @@ export function GuestOnly({ children }) {
 // Wrap a page with this to send logged-out visitors to /login.
 export function RequireLogin({ children }) {
   const { user } = useAuth();
-  if (user === undefined) return <p className="p-4 text-slate-600">Loading…</p>;
+  if (user === undefined) return <PageLoader fullScreen />;
   if (!user) return <Navigate to="/login" replace />;
   return children;
 }

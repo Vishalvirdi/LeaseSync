@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import PageLoader, { PAGE_LOADER_MS, useMinimumLoading } from './PageLoader.jsx';
 import { logout } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useTenancy } from '../tenancy.jsx';
@@ -21,6 +22,15 @@ const NAV = [
   { label: 'Ask', icon: ChatIcon, soon: true },
 ];
 
+const LOADER_LABELS = {
+  '/': 'Loading your home',
+  '/calendar': 'Loading your calendar',
+  '/tenancy': 'Loading your tenancies',
+  '/documents': 'Loading your documents',
+  '/review': 'Loading your terms',
+};
+const loaderLabel = (path) => LOADER_LABELS[path] ?? 'Loading';
+
 const initials = (name, email) =>
   (name || email || '?')
     .split(/[\s@.]+/)
@@ -35,6 +45,8 @@ export default function AppShell() {
   const navigate = useNavigate();
   const { tenancies, current: tenancy, setCurrentId } = useTenancy();
   const [logoutFailed, setLogoutFailed] = useState(false);
+  const { pathname } = useLocation();
+  const pageLoading = useMinimumLoading(false, PAGE_LOADER_MS, pathname);
 
   async function onLogout() {
     setLogoutFailed(false);
@@ -206,7 +218,12 @@ export default function AppShell() {
         </header>
 
         <main className="px-4 py-6 sm:px-6 lg:px-8">
-          <Outlet />
+          {/* On every tab switch: a centred loader for PAGE_LOADER_MS. The page
+              loads underneath (hidden), so its data is ready when it shows. */}
+          {pageLoading && <PageLoader label={loaderLabel(pathname)} />}
+          <div className={pageLoading ? 'hidden' : undefined}>
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

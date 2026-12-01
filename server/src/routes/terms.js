@@ -89,7 +89,7 @@ termsRouter.post('/extract', aiLimiter, async (req, res) => {
     if (err instanceof AiBusyError) {
       // Keep it NEW so it can be tried again.
       return res.status(503).json({
-        error: "The AI is busy right now (free-tier limit). We'll finish this shortly: try again in a minute.",
+        error: "Google's AI is very busy right now. Your document is saved; try reading it again in a minute.",
         retry: true,
       });
     }

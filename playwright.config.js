@@ -23,7 +23,8 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    // Build the client, then start the server that serves it.
+    // Build the client, then start the server that serves it. The build gets
+    // VITE_*_LOADER_MS=0 (below) so tests don't wait for the minimum loaders.
     command: 'npm run build && npm start',
     url: `${BASE_URL}/api/health`,
     env: {
@@ -33,6 +34,8 @@ export default defineConfig({
       // tests/fixtures/ai/ (set here, so a developer's .env can't override it).
       AI_MODE: 'fake',
       GEMINI_API_KEY: '',
+      VITE_PAGE_LOADER_MS: '0',
+      VITE_SWITCH_LOADER_MS: '0',
       DATABASE_URL: process.env.TEST_DATABASE_URL,
       SESSION_SECRET: 'test-only-session-secret-not-used-anywhere-real',
     },

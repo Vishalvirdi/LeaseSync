@@ -16,7 +16,18 @@ import { ExtractionSchema } from './terms.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = process.env.AI_FIXTURES_DIR || path.resolve(here, '../../../tests/fixtures/ai');
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+// The main model first, then lighter free models to fall back on when it's
+// overloaded (the build plan: "switch to a lite model if you hit its limit").
+const MODELS = [
+  ...new Set(
+    [process.env.GEMINI_MODEL || 'gemini-3.5-flash',
+      ...(process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite').split(',')]
+      .map((m) => m.trim())
+      .filter(Boolean)
+  ),
+];
+// An overloaded model can hang instead of failing, so every call has a limit.
+const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS) || 45_000;
 
 export const isFakeMode = () => process.env.AI_MODE === 'fake';
 
@@ -69,27 +80,51 @@ async function getClient() {
   return client;
 }
 
+// Worth trying the next model: busy (429/503), server error (500/504),
+// timed out, or the model name no longer exists (404).
+const tryNext = (err) =>
+  [404, 429, 500, 503, 504].includes(err?.status) ||
+  err?.name === 'AbortError' ||
+  err?.name === 'TimeoutError';
+
 async function askGemini(prompt) {
   const ai = await getClient();
-  try {
-    const res = await ai.models.generateContent({
-      model: MODEL,
-      contents: prompt,
-      config: {
-        systemInstruction: SYSTEM,
-        responseMimeType: 'application/json',
-        responseJsonSchema,
-        temperature: 0,
-        // No tools: the model can only answer, never act.
-      },
-    });
-    return res.text;
-  } catch (err) {
-    if (err?.status === 429) throw new AiBusyError('Gemini is busy (free-tier limit).');
-    // Log the kind of error only, never the prompt (it contains the agreement).
-    console.error(`Gemini call failed: ${err?.name ?? 'Error'} ${err?.status ?? ''}`.trim());
-    throw new AiError("We couldn't reach the AI service.");
+  // Busy spikes are usually brief: go through the models, and if all were
+  // busy, wait a moment and go through them once more.
+  for (let round = 1; round <= 2; round++) {
+    if (round === 2) await new Promise((r) => setTimeout(r, 3000));
+    const text = await tryModels(ai, prompt);
+    if (text !== null) return text;
   }
+  // Every model was busy or slow, twice.
+  throw new AiBusyError('All Gemini models are busy right now.');
+}
+
+// The first model that answers; null if every one was busy or slow.
+async function tryModels(ai, prompt) {
+  for (const model of MODELS) {
+    try {
+      const res = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          systemInstruction: SYSTEM,
+          responseMimeType: 'application/json',
+          responseJsonSchema,
+          temperature: 0,
+          abortSignal: AbortSignal.timeout(TIMEOUT_MS),
+          // No tools: the model can only answer, never act.
+        },
+      });
+      return res.text;
+    } catch (err) {
+      // Log the kind of error only, never the prompt (it contains the agreement).
+      console.error(`Gemini ${model} failed: ${err?.name ?? 'Error'} ${err?.status ?? ''}`.trim());
+      if (tryNext(err)) continue;
+      throw new AiError("We couldn't reach the AI service.");
+    }
+  }
+  return null;
 }
 
 // Saved answers for tests: the agreement text names its fixture with a
