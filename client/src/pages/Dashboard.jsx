@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { getDashboard } from '../api.js';
 import { buttonClass } from '../components/Field.jsx';
+import { KINDS, longDate, money, weekday } from '../keyDates.js';
 import {
   ArrowRightIcon, CalendarIcon, CheckCircleIcon, DoorIcon, PoundIcon,
   RepeatIcon, ShieldIcon, SparkleIcon,
@@ -11,23 +12,9 @@ const SHELTER = 'https://england.shelter.org.uk/housing_advice';
 const CITIZENS_ADVICE = 'https://www.citizensadvice.org.uk/housing/';
 const SHELTER_NOTICE = 'https://england.shelter.org.uk/housing_advice/private_renting';
 
-const money = (pence) =>
-  new Intl.NumberFormat('en-GB', {
-    style: 'currency',
-    currency: 'GBP',
-    minimumFractionDigits: pence % 100 ? 2 : 0,
-  }).format(pence / 100);
-
-// 'YYYY-MM-DD' → '1 Dec 2026' (read as a calendar date, not shifted by time zone)
-const longDate = (iso) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
-  });
-const weekday = (iso) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
-
 const dueText = (days) =>
   days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due in ${days} days`;
+const inText = (days) => (days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`);
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) || n % 10 > 3 ? 0 : n % 10]}`;
@@ -133,40 +120,47 @@ export default function Dashboard() {
           </div>
 
           <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70">
-            {data.upcoming.map((item) => (
-              <li key={item.date} className="flex items-start gap-4 px-5 py-4">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-                  <PoundIcon className="h-5 w-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
-                    Rent due · {money(item.amountPence)}
-                    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800">
-                      Rent
-                    </span>
-                  </p>
-                  <p className="text-sm text-slate-700">
-                    {weekday(item.date)} {longDate(item.date)}
-                  </p>
-                  <p className="text-xs text-slate-500">{rentRule(t)}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className={`text-xs font-semibold ${item.daysAway <= 3 ? 'text-amber-700' : 'text-teal-700'}`}>
-                    {dueText(item.daysAway)}
-                  </p>
-                  <p className="mt-0.5 flex items-center justify-end gap-1 text-xs text-slate-500">
-                    <RepeatIcon className="h-3.5 w-3.5" />
-                    {t.rentFrequency === 'WEEKLY' ? 'Weekly' : 'Monthly'}
-                  </p>
-                </div>
-              </li>
-            ))}
-            <li className="flex items-center gap-3 bg-slate-50/70 px-5 py-3 text-sm text-slate-500">
-              <CalendarIcon className="h-4 w-4 shrink-0" />
-              Gas safety, rent reviews and notice dates will appear here once you can upload
-              your agreement.
-            </li>
+            {data.upcoming.map((item) => {
+              const isRent = item.kind === 'RENT_DUE';
+              const kind = KINDS[item.kind] ?? KINDS.OTHER;
+              return (
+                <li key={item.id} className="flex items-start gap-4 px-5 py-4">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${kind.badge}`}>
+                    {isRent ? <PoundIcon className="h-5 w-5" /> : <CalendarIcon className="h-5 w-5" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+                      {isRent ? `Rent due · ${money(item.amountPence)}` : item.title}
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${kind.badge}`}>
+                        {kind.label}
+                      </span>
+                    </p>
+                    <p className="text-sm text-slate-700">
+                      {weekday(item.date)} {longDate(item.date)}
+                    </p>
+                    <p className="text-xs text-slate-500">{isRent ? rentRule(t) : 'Added by you'}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className={`text-xs font-semibold ${item.daysAway <= 3 ? 'text-amber-700' : 'text-teal-700'}`}>
+                      {isRent ? dueText(item.daysAway) : inText(item.daysAway)}
+                    </p>
+                    {isRent && (
+                      <p className="mt-0.5 flex items-center justify-end gap-1 text-xs text-slate-500">
+                        <RepeatIcon className="h-3.5 w-3.5" />
+                        {t.rentFrequency === 'WEEKLY' ? 'Weekly' : 'Monthly'}
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
+          <Link
+            to="/calendar"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800 hover:underline"
+          >
+            View all dates in Calendar <ArrowRightIcon className="h-4 w-4" />
+          </Link>
 
           {/* Tenancy details */}
           <div className="grid gap-4 pt-2 sm:grid-cols-2">
@@ -195,7 +189,7 @@ export default function Dashboard() {
                   ['Upload your agreement', 'Read it page by page, with personal details removed.'],
                   ['Clause checks', 'Flags wording that may no longer apply since 1 May 2026.'],
                   ['Move-out planner', 'Pick a date and see your notice deadline.'],
-                  ['Calendar & reminders', 'Rent days in Google or Apple Calendar, plus email reminders.'],
+                  ['Email reminders', 'A reminder 7 days and 1 day before each date.'],
                 ].map(([title, text]) => (
                   <li key={title} className="flex gap-2.5">
                     <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-300" />

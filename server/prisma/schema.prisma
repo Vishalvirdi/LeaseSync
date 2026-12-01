@@ -74,10 +74,43 @@ model Tenancy {
   depositPence  Int?
   depositScheme String?
   status        TenancyStatus @default(ACTIVE)
+  // SHA-256 of the private calendar-feed token. The token itself is shown to
+  // the user once and never stored. "Regenerate" replaces this hash.
+  icsTokenHash  String?       @unique
+  keyDates      KeyDate[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   @@index([householdId])
+}
+
+enum KeyDateKind {
+  RENT_DUE
+  RENT_INCREASE_EARLIEST
+  NOTICE_BY
+  GAS_SAFETY
+  INSPECTION
+  OTHER
+}
+
+enum KeyDateSource {
+  MANUAL // typed in by the user
+  RULE // worked out by server/src/rules (Stage 7)
+}
+
+// A one-off date for a tenancy. Rent is NOT stored here: it repeats, so it's
+// calculated by server/src/rules/rent.js and sent as one repeating event.
+model KeyDate {
+  id        String        @id @default(cuid())
+  tenancyId String
+  tenancy   Tenancy       @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  kind      KeyDateKind
+  date      DateTime      @db.Date
+  title     String
+  source    KeyDateSource @default(MANUAL)
+  createdAt DateTime      @default(now())
+
+  @@index([tenancyId, date])
 }
 
 // Login sessions, used by connect-pg-simple. Defined here so Prisma

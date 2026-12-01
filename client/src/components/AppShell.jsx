@@ -12,8 +12,8 @@ const SHELTER_HELPLINE = '0808 800 4444';
 // Pages that exist link normally; later stages show a "Soon" badge.
 const NAV = [
   { to: '/', label: 'Home', icon: HomeIcon, end: true },
+  { to: '/calendar', label: 'Calendar', icon: CalendarIcon },
   { to: '/tenancy', label: 'My tenancy', icon: PencilIcon },
-  { label: 'Calendar', icon: CalendarIcon, soon: true },
   { label: 'Documents', icon: FolderIcon, soon: true },
   { label: 'Review', icon: ReviewIcon, soon: true },
   { label: 'Clause checks', icon: ShieldIcon, soon: true },
@@ -90,7 +90,7 @@ export default function AppShell() {
                 aria-disabled="true"
                 className="flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400"
               >
-                <Icon className="h-[18px] w-[18px]" />
+                <Icon className="h-4.5 w-4.5" />
                 {label}
                 <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                   Soon
@@ -109,7 +109,7 @@ export default function AppShell() {
                   }`
                 }
               >
-                <Icon className="h-[18px] w-[18px]" />
+                <Icon className="h-4.5 w-4.5" />
                 {label}
               </NavLink>
             )

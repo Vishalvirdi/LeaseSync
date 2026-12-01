@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, GuestOnly, RequireLogin } from './auth.jsx';
 import AppShell from './components/AppShell.jsx';
 import AuthForm from './pages/AuthForm.jsx';
+import Calendar from './pages/Calendar.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import MyTenancy from './pages/MyTenancy.jsx';
 
@@ -17,6 +18,7 @@ export default function App() {
           {/* Everything else needs a login and uses the sidebar layout. */}
           <Route element={<RequireLogin><AppShell /></RequireLogin>}>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/calendar" element={<Calendar />} />
             <Route path="/tenancy" element={<MyTenancy />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
