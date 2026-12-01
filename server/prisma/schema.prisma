@@ -77,8 +77,12 @@ model Tenancy {
   // SHA-256 of the private calendar-feed token. The token itself is shown to
   // the user once and never stored. "Regenerate" replaces this hash.
   icsTokenHash  String?       @unique
+  // The last time the rent went up (optional). Used for "earliest next
+  // increase"; if empty, the start date is used.
+  lastRentIncrease DateTime?  @db.Date
   keyDates      KeyDate[]
   documents     Document[]
+  flags         Flag[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -109,9 +113,31 @@ model KeyDate {
   date      DateTime      @db.Date
   title     String
   source    KeyDateSource @default(MANUAL)
+  note      String? // RULE dates: the one-line explanation
+  sourceUrl String? // RULE dates: where the rule comes from
   createdAt DateTime      @default(now())
 
   @@index([tenancyId, date])
+}
+
+// A clause that may no longer apply (Stage 7). Worked out by
+// server/src/rules/clauses.js from confirmed terms; recalculated whenever they
+// change, so these rows are never edited by hand.
+model Flag {
+  id          String   @id @default(cuid())
+  tenancyId   String
+  tenancy     Tenancy  @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  kind        String // FIXED_TERM | BREAK_CLAUSE | RENT_REVIEW
+  title       String
+  explanation String
+  quote       String
+  page        Int
+  documentId  String?
+  sourceName  String
+  sourceUrl   String
+  createdAt   DateTime @default(now())
+
+  @@index([tenancyId])
 }
 
 enum DocumentKind {

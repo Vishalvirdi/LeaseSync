@@ -18,7 +18,7 @@ const NAV = [
   { to: '/tenancy', label: 'My tenancies', icon: PencilIcon },
   { to: '/documents', label: 'Documents', icon: FolderIcon },
   { to: '/review', label: 'Review', icon: ReviewIcon },
-  { label: 'Clause checks', icon: ShieldIcon, soon: true },
+  { to: '/clauses', label: 'Clause checks', icon: ShieldIcon },
   { label: 'Ask', icon: ChatIcon, soon: true },
 ];
 
@@ -28,6 +28,7 @@ const LOADER_LABELS = {
   '/tenancy': 'Loading your tenancies',
   '/documents': 'Loading your documents',
   '/review': 'Loading your terms',
+  '/clauses': 'Loading your checks',
 };
 const loaderLabel = (path) => LOADER_LABELS[path] ?? 'Loading';
 

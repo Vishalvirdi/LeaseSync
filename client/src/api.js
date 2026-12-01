@@ -44,6 +44,13 @@ export const getDocument = (tenancyId, documentId) =>
 export const deleteDocument = (tenancyId, documentId) =>
   request('DELETE', `/api/tenancies/${tenancyId}/documents/${documentId}`, {});
 
+// Stage 7: rule results, the move-out planner and the rent increase checker.
+export const getChecks = (tenancyId) => request('GET', `/api/tenancies/${tenancyId}/checks`);
+export const getMoveOut = (tenancyId, leaveOn) =>
+  request('GET', `/api/tenancies/${tenancyId}/move-out?leaveOn=${encodeURIComponent(leaveOn)}`);
+export const checkRentIncrease = (tenancyId, body) =>
+  request('POST', `/api/tenancies/${tenancyId}/rent-increase-check`, body);
+
 // Stage 6: key terms read by the AI, and the review actions.
 const docBase = (tenancyId, documentId) => `/api/tenancies/${tenancyId}/documents/${documentId}`;
 export const getTerms = (tenancyId, documentId) => request('GET', `${docBase(tenancyId, documentId)}/terms`);

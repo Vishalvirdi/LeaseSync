@@ -189,6 +189,33 @@ export default function Dashboard() {
 
         {/* ---- Right column: what's next ---- */}
         <aside className="space-y-4">
+          {data.flagsCount > 0 ? (
+            <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-amber-200" data-testid="flags-card">
+              <div className="h-1 bg-amber-500" />
+              <div className="space-y-3 p-5">
+                <p className="flex items-center gap-2 font-semibold text-slate-900">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-100 font-bold text-amber-700" aria-hidden="true">!</span>
+                  {data.flagsCount} {data.flagsCount === 1 ? 'clause may' : 'clauses may'} no longer apply
+                </p>
+                <p className="text-sm text-slate-600">
+                  Some wording in your agreement may be out of date under the rules from 1 May 2026.
+                </p>
+                <Link to="/clauses" className={`${buttonClass} inline-flex w-full items-center justify-center gap-2`}>
+                  <ShieldIcon className="h-4 w-4" /> Review clauses
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70">
+              <p className="flex items-center gap-2 font-semibold text-slate-900">
+                <DoorIcon className="h-5 w-5 text-teal-700" /> Plan a move-out
+              </p>
+              <p className="text-sm text-slate-600">Pick the day you want to leave and see your notice deadline.</p>
+              <Link to="/clauses" className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 hover:underline">
+                Open the planner <ArrowRightIcon className="h-4 w-4" />
+              </Link>
+            </div>
+          )}
           <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70">
             <div className="h-1 bg-teal-700" />
             <div className="space-y-3 p-5">
@@ -198,9 +225,8 @@ export default function Dashboard() {
               </p>
               <ul className="space-y-2.5 text-sm text-slate-600">
                 {[
-                  ['Upload your agreement', 'Read it page by page, with personal details removed.'],
-                  ['Clause checks', 'Flags wording that may no longer apply since 1 May 2026.'],
-                  ['Move-out planner', 'Pick a date and see your notice deadline.'],
+                  ['Ask your agreement', 'Questions in plain English, answered with the clause and page.'],
+                  ['Forward landlord emails', 'Letters read and checked, like rent increase notices.'],
                   ['Email reminders', 'A reminder 7 days and 1 day before each date.'],
                 ].map(([title, text]) => (
                   <li key={title} className="flex gap-2.5">

@@ -96,6 +96,21 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
       - `pages/Review.jsx`: term cards (value, quote, page, % sure, a "Check this" badge under 0.7, Confirm/Edit/Skip) beside a page viewer that highlights the quote. It also has progress, "Read again" (with a ConfirmDialog) and a picker for several agreements.
       - Documents automatically reads uploaded agreements and links each one to "Review terms".
     - `npm run try-ai` (`scripts/try-ai.mjs`) is the hand check: 10 made-up and 3 hostile agreements against **real** Gemini. It needs `GEMINI_API_KEY` in `server/.env`, aims for 90% or more with nothing wrong on the hostile ones, and writes `scripts/try-ai-results.csv` (gitignored).
+  - **Stage 7, rules (plain functions, no AI) in `server/src/rules/`.** Each returns `{ date | flag, explanation, source, rules }`.
+    - `dates.js`: `addMonths` (clamps to the month's last day), `addDays` and `longDate`, all in UTC.
+    - `notice.js`: `noticeToLeaveBy(moveOut)` = 2 calendar months before (31 Mar → 31 Jan).
+    - `rentIncrease.js`: `earliestNextRentIncrease` (+12 months) and `checkRentIncreaseLetter` (`NOTICE_TOO_SHORT` under 2 calendar months, `TOO_SOON` under 12 months since the last increase).
+    - `gasSafety.js`: `nextGasSafetyCheck` (+12 months).
+    - `clauses.js`: `outdatedClauseFlags(terms)`. Fixed term, break clause and rent review set to true give a "may no longer apply" flag with the quote and page.
+    - `sources.js`: `RULES_LABEL` and the source URLs (Shelter, GOV.UK). Re-check them before each stage that uses them.
+    - `lib/recalculate.js`: `recalculateRules(tenancyId)` replaces the KeyDate rows with source RULE (earliest increase, next gas check after the latest MANUAL `GAS_SAFETY` date) and the `Flag` rows (from CONFIRMED terms only).
+      - It's called after tenancy create or update, extract, confirm and skip, key-date add or delete, and document delete.
+    - `routes/checks.js` (at `/api/tenancies/:t`): `GET /checks`, `GET /move-out?leaveOn=` (future dates only) and `POST /rent-increase-check` (`lastIncrease` defaults to the tenancy's, or its start date).
+    - Database: the `Flag` model, `KeyDate.note` and `sourceUrl`, and `Tenancy.lastRentIncrease` (optional; it can't be before the start).
+    - Client:
+      - `pages/Clauses.jsx`: flags with quote, page and Shelter link, the dates worked out, the move-out planner (with a NOTICE_BY reminder) and the rent increase checker.
+      - Home shows an amber "N clauses may no longer apply" card, or "Plan a move-out" if there are none.
+      - The tenancy form has "Last rent increase (optional)".
   - `lib/ics.js`: a hand-written RFC 5545 builder (escaping, lines folded at 75 bytes, CRLF). It's used instead of `ical-generator`, so there's no new dependency.
   - `rules/rent.js` also has `rentDueDatesBetween` and `rentRecurrenceRule`. Rent due on the 29th–31st becomes `BYMONTHDAY=28,…,N;BYSETPOS=-1`, so short months get their last day.
   - `rules/rent.js`: `rentDueDates`, `daysBetween` and `todayInUK`. All the maths is done in UTC.
@@ -196,5 +211,5 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
    - The user creates a Gemini key (AI Studio, no billing) and puts it in `server/.env`, then runs `npm run try-ai` until it scores 90% or more with no hostile mistakes.
    - Save good real answers as new fixtures.
    - Then the follow-up: photos and scans through Gemini page transcription, which the user chose to do after Stage 6.
-6. Stage 7: date calculator and clause checks (plain functions in `server/src/rules/`).
+6. Stage 7 is built on `stage_7` (97/97 tests). Next is Stage 8, "Ask your tenancy": `askTenancy` in `gemini.js`, quotes checked, 20 questions per day, see `docs/design/08-ask.png`.
 6. Fill in `docs/LEARNINGS.md`.

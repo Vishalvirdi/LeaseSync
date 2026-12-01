@@ -279,7 +279,9 @@ function ListView({ events, onDelete, loading }) {
               <p className="text-sm text-slate-500">
                 {weekday(e.date)} {longDate(e.date)} · {kind.label}
                 {e.source === 'RULE' && e.kind === 'RENT_DUE' ? ' · repeats' : ''}
+                {e.source === 'RULE' && e.kind !== 'RENT_DUE' ? ' · worked out for you' : ''}
               </p>
+              {e.note && <p className="mt-0.5 text-xs text-slate-500">{e.note}</p>}
             </div>
             {e.source === 'MANUAL' && (
               <button

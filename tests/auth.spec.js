@@ -203,8 +203,11 @@ test('API: dashboard needs login and only shows your own tenancy', async () => {
   const a = await (await alice.api.get('/api/dashboard')).json();
   expect(a.name).toBe('Sam Taylor');
   expect(a.tenancy.nickname).toBe('Flat 2');
-  expect(a.upcoming).toHaveLength(3);
+  // The next 3 rent days, plus key dates the rules worked out (Stage 7).
+  expect(a.upcoming.filter((u) => u.kind === 'RENT_DUE')).toHaveLength(3);
+  expect(a.upcoming.map((u) => u.kind)).toContain('RENT_INCREASE_EARLIEST');
   expect(a.upcoming[0]).toMatchObject({ kind: 'RENT_DUE', amountPence: 115000 });
+  expect(a.flagsCount).toBe(0);
 
   const b = await (await bob.api.get('/api/dashboard')).json();
   expect(b.tenancy).toBeNull();

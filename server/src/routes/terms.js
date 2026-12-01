@@ -4,6 +4,7 @@ import { prisma } from '../db.js';
 import { AiBusyError, AiError, extractTerms } from '../ai/gemini.js';
 import { LOW_CONFIDENCE, TERMS, TERM_BY_KEY } from '../ai/terms.js';
 import { quoteIsOnPage } from '../lib/quotes.js';
+import { recalculateRules } from '../lib/recalculate.js';
 import { validate } from '../lib/validate.js';
 import { loadTenancy } from '../middleware/loadTenancy.js';
 import { requireAuth } from '../middleware/requireAuth.js';
@@ -126,6 +127,7 @@ termsRouter.post('/extract', aiLimiter, async (req, res) => {
     prisma.term.createMany({ data: kept }),
     prisma.document.update({ where: { id: doc.id }, data: { status: 'DONE', extractedAt: new Date() } }),
   ]);
+  await recalculateRules(req.tenancy.id); // earlier confirmations are gone
   res.json({ ...(await documentWithTerms(doc.id)), dropped });
 });
 
@@ -183,11 +185,13 @@ termsRouter.post('/terms/:termId/confirm', loadTerm, validate(confirmBody), asyn
     }),
     ...updates,
   ]);
+  await recalculateRules(req.tenancy.id); // clause flags and dates may change
   res.json(await documentWithTerms(req.document.id));
 });
 
 // ---- Skip ----
 termsRouter.post('/terms/:termId/skip', loadTerm, async (req, res) => {
   await prisma.term.update({ where: { id: req.term.id }, data: { status: 'SKIPPED' } });
+  await recalculateRules(req.tenancy.id);
   res.json(await documentWithTerms(req.document.id));
 });

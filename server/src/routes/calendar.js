@@ -5,6 +5,7 @@ import { prisma } from '../db.js';
 import { validate } from '../lib/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { loadTenancy } from '../middleware/loadTenancy.js';
+import { recalculateRules } from '../lib/recalculate.js';
 import { daysBetween, rentDueDatesBetween } from '../rules/rent.js';
 
 // Mounted at /api/tenancies/:tenancyId. Every handler first loads the tenancy
@@ -19,6 +20,7 @@ export const rentTitle = (t) => `Rent due · ${money(t.rentPence)}`;
 
 const keyDateJson = (k) => ({
   id: k.id, kind: k.kind, date: isoDate(k.date), title: k.title, source: k.source,
+  note: k.note ?? null, sourceUrl: k.sourceUrl ?? null,
 });
 
 // ---- Calendar range: rent (calculated) + key dates (stored) ----
@@ -81,6 +83,7 @@ calendarRouter.post('/key-dates', validate(keyDateInput), async (req, res) => {
       source: 'MANUAL',
     },
   });
+  await recalculateRules(req.tenancy.id); // e.g. a gas check moves the next one
   res.status(201).json({ keyDate: keyDateJson(k) });
 });
 
@@ -92,6 +95,7 @@ calendarRouter.delete('/key-dates/:keyDateId', validate(keyDateParam, 'params'),
     where: { id: req.valid.params.keyDateId, tenancyId: req.tenancy.id, source: 'MANUAL' },
   });
   if (count === 0) return res.status(404).json({ error: 'Not found' });
+  await recalculateRules(req.tenancy.id);
   res.status(204).end();
 });
 
