@@ -2,22 +2,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { validate } from '../lib/validate.js';
+import { postcodeField } from '../lib/postcode.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 
 export const tenanciesRouter = Router();
 tenanciesRouter.use(requireAuth);
 
-// UK postcode shape, e.g. "SW1A 1AA" or "M1 1AE".
-const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i;
-
 const tenancyInput = z
   .object({
     nickname: z.string().trim().min(1, 'Required').max(60),
-    postcode: z
-      .string()
-      .trim()
-      .regex(UK_POSTCODE, 'Enter a UK postcode')
-      .transform((p) => p.toUpperCase().replace(/\s+/g, '').replace(/(.{3})$/, ' $1')),
+    postcode: postcodeField,
     startDate: z.iso.date('Use YYYY-MM-DD'),
     rentPence: z.number().int().positive().max(10_000_000),
     rentFrequency: z.enum(['MONTHLY', 'WEEKLY']),

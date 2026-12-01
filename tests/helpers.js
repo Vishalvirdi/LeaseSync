@@ -6,7 +6,8 @@ export function newEmail() {
   return `tester-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
 }
 
-export const PASSWORD = 'correct-horse-battery';
+// Meets the sign-up rules: 10+ chars, lower, upper, number, special.
+export const PASSWORD = 'Correct-Horse-42!';
 
 export const FLAT = {
   nickname: 'Flat 2',
@@ -32,7 +33,9 @@ export async function apiClient() {
 export async function registeredClient() {
   const api = await apiClient();
   const email = newEmail();
-  const res = await api.post('/api/auth/register', { data: { email, password: PASSWORD } });
+  const res = await api.post('/api/auth/register', {
+    data: { name: 'Sam Taylor', email, password: PASSWORD },
+  });
   if (res.status() !== 201) throw new Error(`register failed: ${res.status()}`);
   return { api, email };
 }

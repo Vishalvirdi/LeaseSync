@@ -3,15 +3,44 @@ import argon2 from 'argon2';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { validate } from '../lib/validate.js';
+import { postcodeExists, postcodeField } from '../lib/postcode.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { loginIpLimiter, loginLimiter, registerLimiter } from '../middleware/security.js';
 
 export const authRouter = Router();
 
+const emailField = z.email().max(254).transform((e) => e.toLowerCase());
+
+// Login only checks the password is present: the strength rules below are
+// for new passwords, and older accounts must still be able to log in.
 const credentials = z.object({
-  email: z.email().max(254).transform((e) => e.toLowerCase()),
-  password: z.string().min(10, 'At least 10 characters').max(200),
+  email: emailField,
+  password: z.string().min(1, 'Enter your password').max(200),
 });
+
+// New passwords: 10+ characters mixing lowercase, uppercase, a number and a
+// special character. The client shows the same list as a live checklist.
+const strongPassword = z
+  .string()
+  .min(10, 'Use at least 10 characters')
+  .max(200)
+  .regex(/[a-z]/, 'Add a lowercase letter')
+  .regex(/[A-Z]/, 'Add a capital letter')
+  .regex(/[0-9]/, 'Add a number')
+  .regex(/[^A-Za-z0-9]/, 'Add a special character, like ! or #');
+
+const registration = z.object({
+  name: z.string().trim().min(1, 'Enter your name').max(80),
+  email: emailField,
+  password: strongPassword,
+  // Optional: a blank box counts as "not given". No full address is ever stored.
+  postcode: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    postcodeField.optional()
+  ),
+});
+
+const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, postcode: u.postcode });
 
 // Starts a fresh session (new ID) so an old session ID can't be reused.
 function startSession(req, user, householdId) {
@@ -26,8 +55,15 @@ function startSession(req, user, householdId) {
 }
 
 // Register: creates the user, their household, and makes them its OWNER.
-authRouter.post('/register', registerLimiter, validate(credentials), async (req, res) => {
-  const { email, password } = req.valid.body;
+authRouter.post('/register', registerLimiter, validate(registration), async (req, res) => {
+  const { name, email, password, postcode } = req.valid.body;
+
+  if (postcode && !(await postcodeExists(postcode))) {
+    return res.status(400).json({
+      error: 'Invalid input',
+      fields: { postcode: ["We couldn't find that postcode"] },
+    });
+  }
 
   const exists = await prisma.user.findUnique({ where: { email } });
   if (exists) {
@@ -39,6 +75,8 @@ authRouter.post('/register', registerLimiter, validate(credentials), async (req,
   try {
     user = await prisma.user.create({
       data: {
+        name,
+        postcode: postcode ?? null,
         email,
         passwordHash,
         memberships: {
@@ -57,7 +95,7 @@ authRouter.post('/register', registerLimiter, validate(credentials), async (req,
   }
 
   await startSession(req, user, user.memberships[0].householdId);
-  res.status(201).json({ user: { id: user.id, email: user.email } });
+  res.status(201).json({ user: publicUser(user) });
 });
 
 authRouter.post('/login', loginIpLimiter, loginLimiter, validate(credentials), async (req, res) => {
@@ -74,7 +112,7 @@ authRouter.post('/login', loginIpLimiter, loginLimiter, validate(credentials), a
   }
 
   await startSession(req, user, user.memberships[0].householdId);
-  res.json({ user: { id: user.id, email: user.email } });
+  res.json({ user: publicUser(user) });
 });
 
 authRouter.post('/logout', (req, res, next) => {
@@ -89,7 +127,7 @@ authRouter.get('/me', requireAuth, async (req, res) => {
   // Also check the user still belongs to the session's household.
   const user = await prisma.user.findFirst({
     where: { id: req.userId, memberships: { some: { householdId: req.householdId } } },
-    select: { id: true, email: true },
+    select: { id: true, name: true, email: true, postcode: true },
   });
   if (!user) return res.status(401).json({ error: 'Please log in' });
   res.json({ user });

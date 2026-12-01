@@ -4,7 +4,9 @@ import { apiClient, registeredClient, newEmail, PASSWORD, FLAT } from './helpers
 test('UI: register, add a tenancy, refresh, still logged in', async ({ page }) => {
   await page.goto('/register');
   await page.getByLabel('Email').fill(newEmail());
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
   await page.getByRole('button', { name: 'Create account' }).click();
 
   await expect(page).toHaveURL(/\/tenancy$/);
@@ -26,7 +28,9 @@ test('UI: register, add a tenancy, refresh, still logged in', async ({ page }) =
 test('UI: a deposit that is not a number is rejected, not saved as empty', async ({ page }) => {
   await page.goto('/register');
   await page.getByLabel('Email').fill(newEmail());
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
   await page.getByRole('button', { name: 'Create account' }).click();
 
   await page.getByLabel('Nickname').fill('Flat 2');
@@ -43,7 +47,9 @@ test('UI: a deposit that is not a number is rejected, not saved as empty', async
 test('UI: a lost reply to "create" does not make a duplicate tenancy', async ({ page }) => {
   await page.goto('/register');
   await page.getByLabel('Email').fill(newEmail());
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
   await page.getByRole('button', { name: 'Create account' }).click();
 
   await page.getByLabel('Nickname').fill('Flat 2');
@@ -76,11 +82,85 @@ test('API: a huge email on login is rejected without a crash', async () => {
   expect(res.status()).toBe(400);
 });
 
+test('UI: sign up needs the not-legal-advice box ticked; log in page works', async ({ page }) => {
+  await page.goto('/register');
+  await expect(page.getByRole('link', { name: /Shelter/ })).toBeVisible();
+  await page.getByLabel('Email address').fill(newEmail());
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/register$/); // browser blocks submit: box not ticked
+
+  // Show/hide password toggle.
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
+
+  await page.getByRole('link', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
 test('API: registering the same email twice gets 409', async () => {
   const { email } = await registeredClient();
   const api = await apiClient();
-  const res = await api.post('/api/auth/register', { data: { email, password: PASSWORD } });
+  const res = await api.post('/api/auth/register', {
+    data: { name: 'Sam Taylor', email, password: PASSWORD },
+  });
   expect(res.status()).toBe(409);
+});
+
+test('API: sign-up passwords must mix lower, upper, number and special', async () => {
+  const api = await apiClient();
+  for (const weak of ['alllowercase1!', 'ALLUPPERCASE1!', 'NoNumbersHere!', 'NoSpecial1234']) {
+    const res = await api.post('/api/auth/register', {
+      data: { name: 'Sam Taylor', email: newEmail(), password: weak },
+    });
+    expect(res.status(), weak).toBe(400);
+    expect((await res.json()).fields.password, weak).toBeTruthy();
+  }
+});
+
+test('API: optional postcode is checked and stored in standard form', async () => {
+  const api = await apiClient();
+  const bad = await api.post('/api/auth/register', {
+    data: { name: 'Sam Taylor', email: newEmail(), password: PASSWORD, postcode: '12345' },
+  });
+  expect(bad.status()).toBe(400);
+  expect((await bad.json()).fields.postcode).toBeTruthy();
+
+  const good = await api.post('/api/auth/register', {
+    data: { name: 'Sam Taylor', email: newEmail(), password: PASSWORD, postcode: 'sw1a1aa' },
+  });
+  expect(good.status()).toBe(201);
+  expect((await good.json()).user.postcode).toBe('SW1A 1AA');
+
+  // Blank means "not given".
+  const blank = await (await apiClient()).post('/api/auth/register', {
+    data: { name: 'Sam Taylor', email: newEmail(), password: PASSWORD, postcode: '  ' },
+  });
+  expect(blank.status()).toBe(201);
+  expect((await blank.json()).user.postcode).toBeNull();
+});
+
+test('UI: the password checklist ticks off each rule', async ({ page }) => {
+  await page.goto('/register');
+  const hints = page.locator('ul li');
+  await page.getByLabel('Password', { exact: true }).fill('abc');
+  await expect(hints.filter({ hasText: 'A lowercase letter' })).toContainText('(done)');
+  await expect(hints.filter({ hasText: 'A capital letter' })).toContainText('(needed)');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await expect(page.getByText('(needed)')).toHaveCount(0);
+});
+
+test('API: sign-up needs a name, and the name comes back from /me', async () => {
+  const api = await apiClient();
+  const noName = await api.post('/api/auth/register', {
+    data: { name: '   ', email: newEmail(), password: PASSWORD },
+  });
+  expect(noName.status()).toBe(400);
+  expect((await noName.json()).fields.name).toBeTruthy();
+
+  const { api: signedUp } = await registeredClient();
+  const me = await (await signedUp.get('/api/auth/me')).json();
+  expect(me.user.name).toBe('Sam Taylor');
 });
 
 test('API: logged out gets 401', async () => {
@@ -132,7 +212,7 @@ test('API: bad input is rejected', async () => {
 
   // Password too short.
   const short = await api.post('/api/auth/register', {
-    data: { email: newEmail(), password: 'short' },
+    data: { name: 'Sam Taylor', email: newEmail(), password: 'short' },
   });
   expect(short.status()).toBe(400);
 

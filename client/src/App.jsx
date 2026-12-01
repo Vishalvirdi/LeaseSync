@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from 'react-router';
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router';
 import { getHealth, logout } from './api.js';
 import { AuthProvider, GuestOnly, RequireLogin, useAuth } from './auth.jsx';
 import AuthForm from './pages/AuthForm.jsx';
@@ -59,7 +59,9 @@ function Header() {
   return (
     <header className="border-b border-slate-200 bg-white">
       <nav className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-        <Link to="/" className="font-semibold text-slate-900">LeaseSync</Link>
+        <Link to="/" aria-label="LeaseSync home">
+          <img src="/leasesync-logo/leasesync-logo.svg" alt="LeaseSync" className="-ml-2 h-9 w-auto" />
+        </Link>
         {user ? (
           <div className="flex items-center gap-4 text-sm">
             <Link to="/tenancy">My tenancy</Link>
@@ -83,22 +85,33 @@ function Header() {
   );
 }
 
+// Header and page column for every page except Sign up and Log in.
+function AppShell() {
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <Header />
+      <main className="mx-auto max-w-3xl px-4 py-8">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <div className="min-h-screen bg-slate-50">
-          <Header />
-          <main className="mx-auto max-w-3xl px-4 py-8">
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/register" element={<GuestOnly><AuthForm mode="register" /></GuestOnly>} />
-              <Route path="/login" element={<GuestOnly><AuthForm mode="login" /></GuestOnly>} />
-              <Route path="/tenancy" element={<RequireLogin><MyTenancy /></RequireLogin>} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
-        </div>
+        <Routes>
+          {/* Full-screen pages with their own split layout. */}
+          <Route path="/register" element={<GuestOnly><AuthForm mode="register" /></GuestOnly>} />
+          <Route path="/login" element={<GuestOnly><AuthForm mode="login" /></GuestOnly>} />
+
+          <Route element={<AppShell />}>
+            <Route path="/" element={<Home />} />
+            <Route path="/tenancy" element={<RequireLogin><MyTenancy /></RequireLogin>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
       </AuthProvider>
     </BrowserRouter>
   );
