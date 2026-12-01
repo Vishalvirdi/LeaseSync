@@ -29,7 +29,8 @@ export const login = (email, password) =>
 export const logout = () => request('POST', '/api/auth/logout', {});
 export const getMe = () => request('GET', '/api/auth/me');
 
-export const getDashboard = () => request('GET', '/api/dashboard');
+export const getDashboard = (tenancyId) =>
+  request('GET', tenancyId ? `/api/dashboard?tenancyId=${encodeURIComponent(tenancyId)}` : '/api/dashboard');
 
 export const getCalendar = (tenancyId, from, to) =>
   request('GET', `/api/tenancies/${tenancyId}/calendar?from=${from}&to=${to}`);
@@ -62,3 +63,4 @@ export const createFeedLink = (tenancyId) =>
 export const listTenancies = () => request('GET', '/api/tenancies');
 export const createTenancy = (t) => request('POST', '/api/tenancies', t);
 export const updateTenancy = (id, t) => request('PUT', `/api/tenancies/${id}`, t);
+export const deleteTenancy = (id) => request('DELETE', `/api/tenancies/${id}`, {}); // {} = JSON, required

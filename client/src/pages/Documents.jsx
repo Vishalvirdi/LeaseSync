@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { deleteDocument, getDocument, listDocuments, listTenancies, uploadDocument } from '../api.js';
+import { deleteDocument, getDocument, listDocuments, uploadDocument } from '../api.js';
+import { useTenancy } from '../tenancy.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { buttonClass, inputClass } from '../components/Field.jsx';
 import { ArrowRightIcon, FileIcon, LockIcon, UploadIcon } from '../components/icons.jsx';
 import { longDate } from '../keyDates.js';
@@ -8,6 +10,7 @@ import { longDate } from '../keyDates.js';
 const SHELTER = 'https://england.shelter.org.uk/housing_advice';
 const CITIZENS_ADVICE = 'https://www.citizensadvice.org.uk/housing/';
 const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_FILES = 20; // server: up to 10 PDFs, or up to 20 photos
 
 const STATUS = {
   NEW: { label: 'Text read', tone: 'bg-teal-50 text-teal-800 ring-teal-100' },
@@ -17,28 +20,36 @@ const STATUS = {
 const KIND = { AGREEMENT: 'Agreement', LETTER: 'Letter' };
 
 export default function Documents() {
-  const [tenancy, setTenancy] = useState(undefined); // undefined = loading, null = none
+  const { tenancies, current } = useTenancy();
+  // undefined = still loading, null = no tenancy yet
+  const tenancy = tenancies === null ? undefined : current;
   const [docs, setDocs] = useState([]);
   const [state, setState] = useState('loading'); // loading | ready | failed
   const [openId, setOpenId] = useState(null);
+  // The document waiting for "Delete" to be confirmed in the dialog.
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+  const [notice, setNotice] = useState(null);
 
-  useEffect(() => {
-    listTenancies()
-      .then(({ tenancies }) => setTenancy(tenancies[0] ?? null))
-      .catch(() => setState('failed'));
-  }, []);
-
+  // Reload when the tenancy chosen in the sidebar changes; ignore late replies.
   const load = useCallback(() => {
     if (!tenancy) return;
     setState('loading');
+    let latest = true;
     listDocuments(tenancy.id)
       .then(({ documents }) => {
+        if (!latest) return;
         setDocs(documents);
         setState('ready');
       })
-      .catch(() => setState('failed'));
+      .catch(() => latest && setState('failed'));
+    return () => {
+      latest = false;
+    };
   }, [tenancy]);
   useEffect(load, [load]);
+  useEffect(() => setOpenId(null), [tenancy?.id]); // close the viewer on switch
 
   if (tenancy === null) {
     return (
@@ -52,14 +63,28 @@ export default function Documents() {
     );
   }
 
-  async function onDelete(doc) {
-    if (!window.confirm(`Delete "${doc.name}" and its ${doc.pageCount} pages?`)) return;
+  function askDelete(doc) {
+    setNotice(null);
+    setDeleteError(null);
+    setPendingDelete(doc);
+  }
+
+  // Runs only after "Delete" is pressed in the dialog.
+  async function confirmDelete() {
+    const doc = pendingDelete;
+    setDeleting(true);
+    setDeleteError(null);
     try {
       await deleteDocument(tenancy.id, doc.id);
       if (openId === doc.id) setOpenId(null);
+      setPendingDelete(null);
+      setNotice(`Deleted ${doc.name}`);
       load();
-    } catch {
-      setState('failed');
+    } catch (err) {
+      // Keep the dialog open so they can try again or cancel.
+      setDeleteError(err.message || "Couldn't delete it. Try again.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -80,7 +105,7 @@ export default function Documents() {
         </span>
       </div>
 
-      {tenancy && <UploadCard tenancyId={tenancy.id} onUploaded={(doc) => { load(); setOpenId(doc.id); }} />}
+      {tenancy && <UploadCard tenancyId={tenancy.id} onUploaded={(uploaded) => { load(); setOpenId(uploaded[0].id); }} />}
 
       <div className="flex items-start gap-3 rounded-2xl bg-teal-50/60 px-5 py-4 text-sm text-slate-700 ring-1 ring-teal-100">
         <LockIcon className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
@@ -91,6 +116,12 @@ export default function Documents() {
           never stored.
         </p>
       </div>
+
+      {notice && (
+        <p role="status" className="rounded-xl bg-teal-50 px-4 py-2 text-sm font-medium text-teal-800 ring-1 ring-teal-100">
+          {notice}
+        </p>
+      )}
 
       <section className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
@@ -113,7 +144,14 @@ export default function Documents() {
                   <FileIcon className="h-5 w-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-slate-900">{d.name}</p>
+                  {/* The title opens the pages too, same as "View pages". */}
+                  <button
+                    onClick={() => setOpenId(openId === d.id ? null : d.id)}
+                    aria-expanded={openId === d.id}
+                    className="block max-w-full truncate text-left font-medium text-slate-900 hover:text-teal-700 hover:underline"
+                  >
+                    {d.name}
+                  </button>
                   <p className="text-xs text-slate-500">
                     {KIND[d.kind]} · {d.pageCount} {d.pageCount === 1 ? 'page' : 'pages'} · {longDate(d.receivedAt.slice(0, 10))}
                   </p>
@@ -124,7 +162,7 @@ export default function Documents() {
                 <button onClick={() => setOpenId(openId === d.id ? null : d.id)} className="text-sm font-semibold text-teal-700 hover:underline">
                   {openId === d.id ? 'Close' : 'View pages'}
                 </button>
-                <button onClick={() => onDelete(d)} aria-label={`Delete ${d.name}`} className="text-sm text-slate-500 hover:text-red-700">
+                <button onClick={() => askDelete(d)} aria-label={`Delete ${d.name}`} className="text-sm text-slate-500 hover:text-red-700">
                   Delete
                 </button>
               </li>
@@ -134,6 +172,25 @@ export default function Documents() {
       </section>
 
       {openId && tenancy && <PageViewer key={openId} tenancyId={tenancy.id} documentId={openId} />}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete this document?"
+        message={
+          pendingDelete && (
+            <>
+              <strong className="font-semibold text-slate-800">{pendingDelete.name}</strong> and its{' '}
+              {pendingDelete.pageCount} {pendingDelete.pageCount === 1 ? 'page' : 'pages'} of text will be deleted.
+              This can't be undone.
+            </>
+          )
+        }
+        confirmLabel="Delete document"
+        busy={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
 
       <p className="text-xs text-slate-500">
         Reading the terms out of your agreement (rent, deposit, notice, repairs) arrives in the next update.
@@ -160,17 +217,28 @@ function UploadCard({ tenancyId, onUploaded }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null); // { ok, text }
 
+  // Each drop or "Browse" ADDS to the files already chosen (it used to
+  // replace them). The same file twice is ignored; files over 10 MB are
+  // left out with a message.
   function choose(list) {
     const picked = Array.from(list ?? []);
     setMessage(null);
-    const tooBig = picked.find((f) => f.size > MAX_BYTES);
-    if (tooBig) {
-      setFiles([]);
-      setMessage({ ok: false, text: `"${tooBig.name}" is over 10 MB.` });
-      return;
+    const tooBig = picked.filter((f) => f.size > MAX_BYTES);
+    const ok = picked.filter((f) => f.size <= MAX_BYTES);
+    const sameFile = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+    const merged = [...files];
+    for (const f of ok) if (!merged.some((m) => sameFile(m, f))) merged.push(f);
+    setFiles(merged.slice(0, MAX_FILES));
+    if (tooBig.length) {
+      setMessage({ ok: false, text: `Left out (over 10 MB): ${tooBig.map((f) => f.name).join(', ')}` });
+    } else if (merged.length > MAX_FILES) {
+      setMessage({ ok: false, text: `You can choose up to ${MAX_FILES} files at once.` });
     }
-    setFiles(picked);
+    // Clear the picker so choosing the same file again (after removing it) works.
+    if (input.current) input.current.value = '';
   }
+
+  const removeFile = (index) => setFiles((prev) => prev.filter((_, i) => i !== index));
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -181,12 +249,18 @@ function UploadCard({ tenancyId, onUploaded }) {
     setBusy(true);
     setMessage(null);
     try {
-      const { document } = await uploadDocument(tenancyId, { files, kind, names });
-      setMessage({ ok: true, text: `Uploaded: ${document.pageCount} pages read.` });
+      const { documents } = await uploadDocument(tenancyId, { files, kind, names });
+      const pages = documents.reduce((n, d) => n + d.pageCount, 0);
+      setMessage({
+        ok: true,
+        text: documents.length === 1
+          ? `Uploaded: ${pages} pages read.`
+          : `Uploaded ${documents.length} documents: ${pages} pages read.`,
+      });
       setFiles([]);
       setNames('');
       if (input.current) input.current.value = '';
-      onUploaded(document);
+      onUploaded(documents);
     } catch (err) {
       setMessage({ ok: false, text: err.message });
     } finally {
@@ -208,8 +282,8 @@ function UploadCard({ tenancyId, onUploaded }) {
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-700 text-white">
           <UploadIcon className="h-6 w-6" />
         </span>
-        <span className="text-lg font-semibold text-slate-900">Upload your tenancy agreement</span>
-        <span className="text-sm text-slate-600">One PDF up to 60 pages, or up to 20 photos of pages. Max 10 MB per file.</span>
+        <span className="text-lg font-semibold text-slate-900">Upload your tenancy documents</span>
+        <span className="text-sm text-slate-600">Up to 10 PDFs at once (each up to 60 pages), or up to 20 photos of pages. Max 10 MB per file.</span>
         <span className="mt-1 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white">
           Browse files
         </span>
@@ -227,9 +301,33 @@ function UploadCard({ tenancyId, onUploaded }) {
       </label>
 
       {files.length > 0 && (
-        <p className="mt-3 text-sm text-slate-700" data-testid="chosen-files">
-          Chosen: {files.map((f) => f.name).join(', ')}
-        </p>
+        <div className="mt-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-slate-700">
+              {files.length} {files.length === 1 ? 'file' : 'files'} chosen
+              <span className="font-normal text-slate-500"> · drop or browse to add more</span>
+            </p>
+            <button type="button" onClick={() => setFiles([])} disabled={busy}
+              className="text-sm text-slate-500 hover:text-red-700">
+              Clear all
+            </button>
+          </div>
+          <ul className="flex flex-wrap gap-2" data-testid="chosen-files">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${f.size}-${f.lastModified}`}
+                className="flex items-center gap-2 rounded-lg bg-slate-50 py-1.5 pl-3 pr-1.5 text-sm ring-1 ring-slate-200">
+                <FileIcon className="h-4 w-4 shrink-0 text-teal-700" />
+                <span className="max-w-56 truncate text-slate-800">{f.name}</span>
+                <span className="text-xs text-slate-400">{(f.size / 1024).toFixed(0)} KB</span>
+                <button type="button" onClick={() => removeFile(i)} disabled={busy}
+                  aria-label={`Remove ${f.name}`}
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-700">
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <fieldset disabled={busy} className="mt-4 grid gap-4 sm:grid-cols-[12rem_1fr]">
@@ -301,7 +399,7 @@ function PageViewer({ tenancyId, documentId }) {
             className="rounded-lg px-2 py-1 ring-1 ring-slate-200 disabled:opacity-40" aria-label="Next page">›</button>
         </div>
       </div>
-      <div className="max-h-[32rem] overflow-y-auto px-5 py-4">
+      <div className="max-h-128 overflow-y-auto px-5 py-4">
         <p className="whitespace-pre-wrap font-serif text-[15px] leading-7 text-slate-800" data-testid="page-text">
           {page?.text ? highlight(page.text) : <span className="text-slate-400">(No text on this page)</span>}
         </p>

@@ -94,3 +94,22 @@ tenanciesRouter.put(
     res.json({ tenancy: toJson(row) });
   }
 );
+
+// Deletes the tenancy and, through the database's cascade, its key dates,
+// documents and pages. Only the household's OWNER may do this (flatmates
+// added in Stage 11 will be MEMBERs).
+tenanciesRouter.delete('/:id', validate(idParam, 'params'), async (req, res) => {
+  const membership = await prisma.membership.findUnique({
+    where: { userId_householdId: { userId: req.userId, householdId: req.householdId } },
+    select: { role: true },
+  });
+  const { count } =
+    membership?.role === 'OWNER'
+      ? await prisma.tenancy.deleteMany({
+          where: { id: req.valid.params.id, householdId: req.householdId },
+        })
+      : { count: -1 };
+  if (count === -1) return res.status(403).json({ error: 'Only the account owner can delete a tenancy' });
+  if (count === 0) return res.status(404).json({ error: 'Not found' });
+  res.status(204).end();
+});

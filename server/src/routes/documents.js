@@ -15,7 +15,8 @@ documentsRouter.use(requireAuth, loadTenancy);
 
 export const LIMITS = {
   fileBytes: 10 * 1024 * 1024, // 10 MB per file
-  pdfPages: 60,
+  pdfPages: 60, // per PDF
+  pdfsPerUpload: 10, // several PDFs at once, each becomes its own document
   photos: 20,
 };
 
@@ -60,7 +61,9 @@ const documentJson = (d) => ({
   receivedAt: d.receivedAt.toISOString(),
 });
 
-// ---- Upload: one PDF, or up to 20 photos of pages ----
+// ---- Upload: up to 10 PDFs (each its own document), or up to 20 photos ----
+// All-or-nothing: if any file fails a check, nothing is saved and the reply
+// names that file.
 documentsRouter.post('/', uploadLimiter, receiveFiles, async (req, res) => {
   const fields = uploadFields.safeParse(req.body ?? {});
   if (!fields.success) return res.status(400).json({ error: 'Invalid input' });
@@ -72,49 +75,62 @@ documentsRouter.post('/', uploadLimiter, receiveFiles, async (req, res) => {
     return res.status(400).json({ error: 'Only PDF, JPEG or PNG files can be uploaded.' });
   }
 
-  if (types.includes('pdf')) {
-    if (files.length > 1) {
-      return res.status(400).json({ error: 'Upload one PDF at a time, without photos.' });
-    }
-  } else {
+  if (!types.includes('pdf')) {
     // Photos: checked above, but they can only be read by AI (next stage).
     // Nothing is stored.
     return res.status(422).json({
       error: "Photos of pages can be read once AI reading arrives. For now, please upload a PDF with selectable text.",
     });
   }
-
-  let rawPages;
-  try {
-    rawPages = await pdfPages(files[0].buffer, { maxPages: LIMITS.pdfPages });
-  } catch (err) {
-    if (err instanceof PdfError) return res.status(400).json({ error: err.message });
-    throw err;
+  if (!types.every((t) => t === 'pdf')) {
+    return res.status(400).json({ error: 'Upload PDFs or photos, not both at once.' });
   }
-  if (rawPages.length === 0) return res.status(400).json({ error: 'That PDF has no pages.' });
-  if (looksScanned(rawPages)) {
-    return res.status(422).json({
-      error: 'That PDF looks like a scan (pictures of pages). Scans can be read once AI reading arrives.',
-    });
+  if (files.length > LIMITS.pdfsPerUpload) {
+    return res.status(400).json({ error: `Upload at most ${LIMITS.pdfsPerUpload} PDFs at once.` });
   }
 
-  // Redact BEFORE saving. Names: the account holder first, then any typed in.
-  // The typed names are used only here and never stored.
+  // Names to hide: the account holder first, then any typed in. The typed
+  // names are used only here and never stored.
   const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { name: true } });
   const names = [user?.name ?? '', ...parseNames(fields.data.names)].filter(Boolean);
-  const pages = rawPages.map((text, i) => ({ number: i + 1, text: redact(text, { names }) }));
 
-  const doc = await prisma.document.create({
-    data: {
-      tenancyId: req.tenancy.id,
-      kind: fields.data.kind,
-      status: 'NEW',
-      name: safeName(files[0].originalname, names),
-      pageCount: pages.length,
-      pages: { create: pages },
-    },
-  });
-  res.status(201).json({ document: documentJson(doc) });
+  // Read every PDF first; save only if all of them pass.
+  const ready = [];
+  for (const file of files) {
+    const name = safeName(file.originalname, names);
+    let rawPages;
+    try {
+      rawPages = await pdfPages(file.buffer, { maxPages: LIMITS.pdfPages });
+    } catch (err) {
+      if (err instanceof PdfError) return res.status(400).json({ error: `${name}: ${err.message}` });
+      throw err;
+    }
+    if (rawPages.length === 0) return res.status(400).json({ error: `${name}: that PDF has no pages.` });
+    if (looksScanned(rawPages)) {
+      return res.status(422).json({
+        error: `${name}: this looks like a scan (pictures of pages). Scans can be read once AI reading arrives.`,
+      });
+    }
+    // Redact BEFORE saving.
+    const pages = rawPages.map((text, i) => ({ number: i + 1, text: redact(text, { names }) }));
+    ready.push({ name, pages });
+  }
+
+  const docs = await prisma.$transaction(
+    ready.map(({ name, pages }) =>
+      prisma.document.create({
+        data: {
+          tenancyId: req.tenancy.id,
+          kind: fields.data.kind,
+          status: 'NEW',
+          name,
+          pageCount: pages.length,
+          pages: { create: pages },
+        },
+      })
+    )
+  );
+  res.status(201).json({ documents: docs.map(documentJson) });
 });
 
 // ---- List ----

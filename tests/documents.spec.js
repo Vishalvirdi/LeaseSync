@@ -18,7 +18,7 @@ test('API: a made-up 12-page PDF is stored as 12 pages of text', async () => {
   const { api, url } = await withTenancy();
   const res = await api.post(url, { multipart: { kind: 'AGREEMENT', files: pdfFile(makeAgreement(12)) } });
   expect(res.status()).toBe(201);
-  const { document } = await res.json();
+  const { documents: [document] } = await res.json();
   expect(document).toMatchObject({ kind: 'AGREEMENT', status: 'NEW', pageCount: 12, name: 'agreement.pdf' });
 
   const one = await (await api.get(`${url}/${document.id}`)).json();
@@ -36,7 +36,7 @@ test('API: bank details are saved as [BANK], never the digits; names and contact
     multipart: { kind: 'AGREEMENT', names: 'Pat Morgan', files: pdfFile(makeAgreement(3), 'Sam Taylor lease.pdf') },
   });
   expect(res.status()).toBe(201);
-  const { document } = await res.json();
+  const { documents: [document] } = await res.json();
   expect(document.name).toBe('[TENANT_1] lease.pdf'); // the file name is redacted too
 
   const { pages } = await (await api.get(`${url}/${document.id}`)).json();
@@ -56,6 +56,43 @@ test('API: bank details are saved as [BANK], never the digits; names and contact
   expect(all).not.toContain(email);
   // What the agreement actually says is kept.
   expect(all).toContain('GBP 1,150 per calendar month');
+});
+
+test('API: several PDFs at once become separate documents', async () => {
+  const { api, url } = await withTenancy();
+  const form = new FormData();
+  form.append('kind', 'LETTER');
+  form.append('files', new Blob([makeAgreement(2)], { type: 'application/pdf' }), 'letter-one.pdf');
+  form.append('files', new Blob([makeAgreement(5)], { type: 'application/pdf' }), 'letter-two.pdf');
+  form.append('files', new Blob([makeAgreement(1)], { type: 'application/pdf' }), 'letter-three.pdf');
+  const res = await api.post(url, { multipart: form });
+  expect(res.status()).toBe(201);
+  const { documents } = await res.json();
+  expect(documents.map((d) => [d.name, d.pageCount, d.kind])).toEqual([
+    ['letter-one.pdf', 2, 'LETTER'],
+    ['letter-two.pdf', 5, 'LETTER'],
+    ['letter-three.pdf', 1, 'LETTER'],
+  ]);
+  expect((await (await api.get(url)).json()).documents).toHaveLength(3);
+});
+
+test('API: if one PDF in a batch fails, none are saved and the bad file is named', async () => {
+  const { api, url } = await withTenancy();
+  const form = new FormData();
+  form.append('files', new Blob([makeAgreement(3)], { type: 'application/pdf' }), 'good.pdf');
+  form.append('files', new Blob([makeAgreement(61)], { type: 'application/pdf' }), 'too-long.pdf');
+  const res = await api.post(url, { multipart: form });
+  expect(res.status()).toBe(400);
+  expect((await res.json()).error).toMatch(/^too-long\.pdf: .*61 pages/);
+  expect((await (await api.get(url)).json()).documents).toHaveLength(0);
+
+  const eleven = new FormData();
+  for (let i = 0; i < 11; i++) {
+    eleven.append('files', new Blob([makeAgreement(1)], { type: 'application/pdf' }), `doc${i}.pdf`);
+  }
+  const many = await api.post(url, { multipart: eleven });
+  expect(many.status()).toBe(400);
+  expect((await many.json()).error).toMatch(/at most 10 PDFs/);
 });
 
 test('API: a 61-page PDF gets 400', async () => {
@@ -122,7 +159,7 @@ test("API: another household can't upload, list, read or delete your documents",
   const alice = await withTenancy();
   const bob = await registeredClient();
   const up = await alice.api.post(alice.url, { multipart: { files: pdfFile(makeAgreement(2)) } });
-  const { document } = await up.json();
+  const { documents: [document] } = await up.json();
 
   expect((await bob.api.get(alice.url)).status()).toBe(404);
   expect((await bob.api.get(`${alice.url}/${document.id}`)).status()).toBe(404);
@@ -180,6 +217,50 @@ test('UI: upload a made-up 12-page PDF and see 12 pages', async ({ page }) => {
   await page.getByRole('button', { name: 'Next page' }).click();
   await expect(page.getByTestId('page-counter')).toHaveText('Page 3 of 12');
   await expect(page.getByTestId('page-text')).toContainText('sort code [BANK]');
+
+  // Clicking the title opens and closes the pages, like "View pages".
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('page-counter')).toHaveCount(0);
+  await page.getByRole('button', { name: 'made-up-agreement.pdf', exact: true }).click();
+  await expect(page.getByTestId('page-counter')).toHaveText('Page 1 of 12');
+
+  // Choosing files twice ADDS to the list (it used to replace it).
+  await page.getByLabel('Choose files').setInputFiles(pdfFile(makeAgreement(2), 'letter-a.pdf'));
+  await page.getByLabel('Choose files').setInputFiles(pdfFile(makeAgreement(3), 'letter-b.pdf'));
+  await page.getByLabel('Choose files').setInputFiles(pdfFile(makeAgreement(1), 'oops.pdf'));
+  const chosen = page.getByTestId('chosen-files');
+  await expect(chosen.getByRole('listitem')).toHaveCount(3);
+  // Remove one before uploading.
+  await page.getByRole('button', { name: 'Remove oops.pdf' }).click();
+  await expect(chosen.getByRole('listitem')).toHaveCount(2);
+  await expect(chosen).toContainText('letter-a.pdf');
+  await expect(chosen).toContainText('letter-b.pdf');
+  await page.getByRole('button', { name: 'Upload and read' }).click();
+  await expect(page.getByRole('status')).toHaveText('Uploaded 2 documents: 5 pages read.');
+  await expect(page.getByRole('button', { name: 'letter-a.pdf', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'letter-b.pdf', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'oops.pdf', exact: true })).toHaveCount(0);
+
+  // Deleting asks first in a centred dialog. Cancel and Esc keep the document.
+  await page.getByRole('button', { name: 'Delete letter-a.pdf' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete this document?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('letter-a.pdf');
+  await expect(dialog).toContainText('2 pages');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Delete letter-a.pdf' }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'letter-a.pdf', exact: true })).toBeVisible();
+  // Confirm deletes it.
+  await page.getByRole('button', { name: 'Delete letter-a.pdf' }).click();
+  await dialog.getByRole('button', { name: 'Delete document' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Deleted letter-a.pdf')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'letter-a.pdf', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'letter-b.pdf', exact: true })).toBeVisible();
 
   // A renamed .exe shows a clear error.
   await page.getByLabel('Choose files').setInputFiles({ name: 'lease.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ fake exe') });

@@ -1,25 +1,34 @@
 import { Router } from 'express';
 import { prisma } from '../db.js';
+import { z } from 'zod';
+import { validate } from '../lib/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { daysBetween, rentDueDates, todayInUK } from '../rules/rent.js';
 
 export const dashboardRouter = Router();
 dashboardRouter.use(requireAuth);
 
-// Everything the Home page needs in one request.
+const dashboardQuery = z.object({ tenancyId: z.string().min(1).max(40).optional() });
+
+// Everything the Home page needs in one request, for the chosen tenancy
+// (?tenancyId=…) or, if none is given, the household's first active one.
 // Every query is filtered by the household from the session.
-dashboardRouter.get('/', async (req, res) => {
+dashboardRouter.get('/', validate(dashboardQuery, 'query'), async (req, res) => {
+  const { tenancyId } = req.valid.query;
   const [user, tenancy] = await Promise.all([
     prisma.user.findFirst({
       where: { id: req.userId, memberships: { some: { householdId: req.householdId } } },
       select: { name: true },
     }),
     prisma.tenancy.findFirst({
-      where: { householdId: req.householdId, status: 'ACTIVE' },
+      where: tenancyId
+        ? { id: tenancyId, householdId: req.householdId }
+        : { householdId: req.householdId, status: 'ACTIVE' },
       orderBy: { createdAt: 'asc' },
     }),
   ]);
   if (!user) return res.status(401).json({ error: 'Please log in' });
+  if (tenancyId && !tenancy) return res.status(404).json({ error: 'Not found' });
 
   const today = todayInUK();
   if (!tenancy) return res.json({ name: user.name, today, tenancy: null, upcoming: [] });

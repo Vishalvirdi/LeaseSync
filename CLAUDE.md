@@ -51,7 +51,11 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
     - Login only requires a password to be present, so old accounts still work.
     - A duplicate email returns 409, including Prisma's P2002 error when two sign-ups race.
     - `me` checks household membership. Responses include `name` and `postcode`.
-  - `routes/tenancies.js`: list, create, get and update. Every query is filtered by `req.householdId`, and input is `.strict()`.
+  - `routes/tenancies.js`: list, create, get, update and **delete**. Every query is filtered by `req.householdId`, and input is `.strict()`.
+    - Delete is OWNER only (403 otherwise). It cascades to the tenancy's key dates, documents and pages.
+    - A household can have **several tenancies**. `GET /api/dashboard?tenancyId=` shows the chosen one.
+    - On the client, `tenancy.jsx` (TenancyProvider) holds the list and the current tenancy. The current one is chosen in the sidebar switcher, saved in localStorage, and re-fetched on every page change. Home, Calendar and Documents follow it.
+    - `MyTenancy.jsx` shows a tile per tenancy (new ones at the bottom), with inline Edit, Delete and "Show on Home".
   - `routes/dashboard.js`: `GET /api/dashboard` returns `{ name, today, tenancy, upcoming }`, where `upcoming` is the next 3 rent dates plus upcoming key dates (at most 6), each with `daysAway`. It's household-scoped.
   - `routes/calendar.js` is mounted at `/api/tenancies/:tenancyId`, and every handler loads the tenancy by `householdId` first:
     - `GET /calendar?from&to` (at most 62 days) returns rent from the rules plus key dates.
@@ -62,7 +66,8 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
     - It contains one RRULE rent event plus the key dates, with only the nickname and amounts (no name, email or address).
     - It's limited to 30 requests per minute, and unknown tokens get 404.
   - `routes/documents.js` is mounted at `/api/tenancies/:tenancyId/documents` (it uses `middleware/loadTenancy.js`, shared with calendar.js):
-    - `POST /` is the upload. multer keeps files **in memory only**: 10 MB per file, one PDF of up to 60 pages, or up to 20 photos.
+    - `POST /` is the upload. multer keeps files **in memory only**: 10 MB per file, **up to 10 PDFs** (each up to 60 pages, each its own document), or up to 20 photos.
+    - The upload is all-or-nothing: if any PDF fails, nothing is saved and the error names the file. It returns `{ documents: [...] }`.
     - The type is checked by its first bytes (`lib/files.js`). The PDF text of each page comes from **unpdf**.
     - Text is redacted, then saved as Page rows. The status is `NEW` (waiting for AI). The file is never stored.
     - Photos and scans (under 20 non-space characters per page) get 422. 61+ pages, a non-PDF or JPEG or PNG, or a broken PDF get 400. Over 10 MB gets 413.
