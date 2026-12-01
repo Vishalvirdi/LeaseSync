@@ -2,15 +2,27 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 
 const CHANGE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+// Other sites we trust, from ALLOWED_ORIGINS (comma-separated). In local dev
+// this is the Vite page (http://localhost:5173): its proxy forwards requests
+// with Host: localhost:3000, so they don't look same-site. Leave it unset in
+// production, where the app and API share one address.
+const allowedOrigins = new Set(
+  (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean)
+);
+
 // Cross-site request protection for every change request:
-// 1. The Origin header must be this site (blocks other sites posting to us).
+// 1. The Origin header must be this site or a trusted one (blocks other sites
+//    posting to us).
 // 2. The body must be JSON (an HTML form on another site can't send JSON).
 export function sameOriginJsonOnly(req, res, next) {
   if (!CHANGE_METHODS.has(req.method)) return next();
 
   const origin = req.get('origin');
   const expected = `${req.protocol}://${req.get('host')}`;
-  if (origin !== expected) {
+  if (origin !== expected && !allowedOrigins.has(origin)) {
     return res.status(403).json({ error: 'Bad origin' });
   }
   if (!req.is('application/json')) {
