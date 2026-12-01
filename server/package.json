@@ -12,6 +12,7 @@
     "start:prod": "prisma migrate deploy && node src/index.js"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "argon2": "^0.45.2",

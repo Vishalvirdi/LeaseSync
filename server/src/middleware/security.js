@@ -80,6 +80,16 @@ export const uploadLimiter = rateLimit({
   message: { error: 'Too many uploads. Try again in an hour.' },
 });
 
+// AI reading: 30 per user per hour. Each call uses the free Gemini quota.
+export const aiLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: isTest ? 1000 : 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => `ai|${req.userId ?? ipKeyGenerator(req.ip)}`,
+  message: { error: 'Too many AI requests. Try again in an hour.' },
+});
+
 // Register: 10 accounts per IP per hour (raised in tests, which make many).
 export const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,

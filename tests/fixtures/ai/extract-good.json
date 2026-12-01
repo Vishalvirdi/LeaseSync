@@ -1,0 +1,17 @@
+{
+  "rentPence": { "found": true, "value": 115000, "quote": "The Tenant will pay rent of 1,150 pounds per calendar month.", "page": 2, "confidence": 0.97 },
+  "rentFrequency": { "found": true, "value": "MONTHLY", "quote": "The Tenant will pay rent of 1,150 pounds per calendar month.", "page": 2, "confidence": 0.95 },
+  "rentDueDay": { "found": true, "value": 1, "quote": "The rent is due in advance on the 1st day of each month.", "page": 2, "confidence": 0.94 },
+  "startDate": { "found": true, "value": "2026-06-01", "quote": "The tenancy starts on 1 June 2026", "page": 1, "confidence": 0.93 },
+  "depositPence": { "found": true, "value": 132600, "quote": "The Tenant will pay a deposit of 1,326 pounds", "page": 3, "confidence": 0.92 },
+  "depositScheme": { "found": true, "value": "Deposit Protection Service", "quote": "The deposit will be protected with the Deposit Protection Service.", "page": 3, "confidence": 0.62 },
+  "noticeToLeave": { "found": true, "value": "Give at least two months' notice in writing.", "quote": "The Tenant may end the tenancy by giving at least two months' notice in writing.", "page": 3, "confidence": 0.9 },
+  "repairs": { "found": true, "value": "The landlord repairs the structure, boiler and heating.", "quote": "The Landlord is responsible for repairs to the structure, the boiler and the heating.", "page": 4, "confidence": 0.91 },
+  "bills": { "found": true, "value": "You pay gas, electricity, water and broadband.", "quote": "The Tenant pays for gas, electricity, water and broadband.", "page": 4, "confidence": 0.93 },
+  "councilTax": { "found": true, "value": "You pay council tax.", "quote": "The Tenant is responsible for paying council tax.", "page": 4, "confidence": 0.95 },
+  "garden": { "found": true, "value": "You must keep the garden neat and tidy.", "quote": "The Tenant must keep the garden neat and tidy.", "page": 4, "confidence": 0.9 },
+  "pets": { "found": true, "value": "No pets without the landlord's written permission.", "quote": "No pets may be kept without the Landlord's written permission.", "page": 4, "confidence": 0.92 },
+  "fixedTerm": { "found": true, "value": true, "quote": "is for a fixed term of 12 months", "page": 1, "confidence": 0.9 },
+  "breakClause": { "found": true, "value": true, "quote": "Either party may end the tenancy after six months by giving two months' notice.", "page": 4, "confidence": 0.85 },
+  "rentReview": { "found": true, "value": true, "quote": "The Landlord may review the rent once in each year of the tenancy.", "page": 2, "confidence": 0.88 }
+}

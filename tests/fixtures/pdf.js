@@ -37,6 +37,37 @@ export function makePdf(pages) {
   return Buffer.from(out, 'latin1');
 }
 
+// A made-up 4-page agreement with real-looking clauses, for term extraction.
+// `fixture` names the saved fake AI answer (tests/fixtures/ai/<fixture>.json)
+// that AI_MODE=fake returns for it. Every quote in extract-good.json is copied
+// from these lines.
+export const TERMS_AGREEMENT_PAGES = (fixture) => [
+  [
+    `MADE-UP TENANCY AGREEMENT (for testing only) fixture:${fixture}`,
+    'This agreement is between Pat Morgan (the Landlord) and Sam Taylor (the Tenant).',
+    '1.1 The tenancy starts on 1 June 2026 and is for a fixed term of 12 months.',
+  ],
+  [
+    '2.1 The Tenant will pay rent of 1,150 pounds per calendar month.',
+    '2.2 The rent is due in advance on the 1st day of each month.',
+    '2.3 The Landlord may review the rent once in each year of the tenancy.',
+  ],
+  [
+    '3.1 The Tenant will pay a deposit of 1,326 pounds before moving in.',
+    '3.2 The deposit will be protected with the Deposit Protection Service.',
+    "3.3 The Tenant may end the tenancy by giving at least two months' notice in writing.",
+  ],
+  [
+    '4.1 The Landlord is responsible for repairs to the structure, the boiler and the heating.',
+    '4.2 The Tenant pays for gas, electricity, water and broadband.',
+    '4.3 The Tenant is responsible for paying council tax.',
+    '4.4 The Tenant must keep the garden neat and tidy.',
+    "4.5 No pets may be kept without the Landlord's written permission.",
+    "4.6 Either party may end the tenancy after six months by giving two months' notice.",
+  ],
+];
+export const makeTermsAgreement = (fixture = 'extract-good') => makePdf(TERMS_AGREEMENT_PAGES(fixture));
+
 // A made-up tenancy agreement with `count` pages. Page 3 holds the rent and
 // bank details (made up) so redaction can be tested.
 export function makeAgreement(count = 12, { tenant = 'Sam Taylor', landlord = 'Pat Morgan' } = {}) {

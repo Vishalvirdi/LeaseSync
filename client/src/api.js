@@ -44,6 +44,16 @@ export const getDocument = (tenancyId, documentId) =>
 export const deleteDocument = (tenancyId, documentId) =>
   request('DELETE', `/api/tenancies/${tenancyId}/documents/${documentId}`, {});
 
+// Stage 6: key terms read by the AI, and the review actions.
+const docBase = (tenancyId, documentId) => `/api/tenancies/${tenancyId}/documents/${documentId}`;
+export const getTerms = (tenancyId, documentId) => request('GET', `${docBase(tenancyId, documentId)}/terms`);
+export const extractDocumentTerms = (tenancyId, documentId) =>
+  request('POST', `${docBase(tenancyId, documentId)}/extract`, {});
+export const confirmTerm = (tenancyId, documentId, termId, value) =>
+  request('POST', `${docBase(tenancyId, documentId)}/terms/${termId}/confirm`, value === undefined ? {} : { value });
+export const skipTerm = (tenancyId, documentId, termId) =>
+  request('POST', `${docBase(tenancyId, documentId)}/terms/${termId}/skip`, {});
+
 // The one request that sends files, not JSON. The browser sets the
 // multipart Content-Type (with its boundary) itself.
 export async function uploadDocument(tenancyId, { files, kind, names }) {
