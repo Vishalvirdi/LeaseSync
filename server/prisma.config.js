@@ -1,4 +1,4 @@
-import { defineConfig, env } from 'prisma/config';
+import { defineConfig } from 'prisma/config';
 
 // Load server/.env for local commands. Values already set (CI, tests) win.
 try {
@@ -14,6 +14,10 @@ export default defineConfig({
     seed: 'node prisma/seed.js',
   },
   datasource: {
-    url: env('DATABASE_URL'),
+    // Prisma CLI commands (migrate, generate) use this URL. On Neon, DIRECT_URL
+    // is the direct connection (migrations can't run through the pooler);
+    // the running app uses the pooled DATABASE_URL (see src/db.js).
+    // Locally and in CI there is no pooler, so DATABASE_URL is used.
+    url: process.env.DIRECT_URL || process.env.DATABASE_URL,
   },
 });

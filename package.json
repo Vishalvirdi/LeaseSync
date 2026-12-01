@@ -12,7 +12,8 @@
     "dev:client": "npm run dev --workspace client",
     "build": "npm run db:generate --workspace server && npm run build --workspace client",
     "start": "npm run start --workspace server",
-    "test": "playwright test"
+    "test": "playwright test",
+    "audit": "node scripts/audit.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1"

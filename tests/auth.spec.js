@@ -9,6 +9,9 @@ test('UI: register, add a tenancy, refresh, still logged in', async ({ page }) =
   await page.getByRole('checkbox', { name: /not legal advice/ }).check();
   await page.getByRole('button', { name: 'Create account' }).click();
 
+  // New accounts land on Home, which offers to add a tenancy.
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+  await page.getByRole('link', { name: 'Add your tenancy', exact: true }).click();
   await expect(page).toHaveURL(/\/tenancy$/);
   await page.getByLabel('Nickname').fill('Flat 2');
   await page.getByLabel('Postcode').fill('m1 1ae');
@@ -32,6 +35,7 @@ test('UI: a deposit that is not a number is rejected, not saved as empty', async
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('checkbox', { name: /not legal advice/ }).check();
   await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('link', { name: 'Add your tenancy', exact: true }).click();
 
   await page.getByLabel('Nickname').fill('Flat 2');
   await page.getByLabel('Postcode').fill('M1 1AE');
@@ -51,6 +55,7 @@ test('UI: a lost reply to "create" does not make a duplicate tenancy', async ({ 
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('checkbox', { name: /not legal advice/ }).check();
   await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('link', { name: 'Add your tenancy', exact: true }).click();
 
   await page.getByLabel('Nickname').fill('Flat 2');
   await page.getByLabel('Postcode').fill('M1 1AE');
@@ -161,6 +166,47 @@ test('API: sign-up needs a name, and the name comes back from /me', async () => 
   const { api: signedUp } = await registeredClient();
   const me = await (await signedUp.get('/api/auth/me')).json();
   expect(me.user.name).toBe('Sam Taylor');
+});
+
+test('UI: Home shows the next rent payment for the tenancy', async ({ page }) => {
+  // Sign up in the browser, then add a tenancy through the same session.
+  await page.goto('/register');
+  await page.getByLabel('Email address').fill(newEmail());
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+
+  const res = await page.request.post('/api/tenancies', {
+    data: FLAT,
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(res.status()).toBe(201);
+
+  await page.reload();
+  await expect(page.getByText('Upcoming payment')).toBeVisible();
+  await expect(page.getByText('£1,150').first()).toBeVisible();
+  await expect(page.getByText(/Due (today|tomorrow|in \d+ days)/).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Shelter', exact: true })).toBeVisible();
+});
+
+test('API: dashboard needs login and only shows your own tenancy', async () => {
+  expect((await (await apiClient()).get('/api/dashboard')).status()).toBe(401);
+
+  const alice = await registeredClient();
+  const bob = await registeredClient();
+  await alice.api.post('/api/tenancies', { data: FLAT });
+
+  const a = await (await alice.api.get('/api/dashboard')).json();
+  expect(a.name).toBe('Sam Taylor');
+  expect(a.tenancy.nickname).toBe('Flat 2');
+  expect(a.upcoming).toHaveLength(3);
+  expect(a.upcoming[0]).toMatchObject({ kind: 'RENT_DUE', amountPence: 115000 });
+
+  const b = await (await bob.api.get('/api/dashboard')).json();
+  expect(b.tenancy).toBeNull();
+  expect(b.upcoming).toEqual([]);
 });
 
 test('API: logged out gets 401', async () => {

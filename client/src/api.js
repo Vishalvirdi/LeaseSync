@@ -29,6 +29,8 @@ export const login = (email, password) =>
 export const logout = () => request('POST', '/api/auth/logout', {});
 export const getMe = () => request('GET', '/api/auth/me');
 
+export const getDashboard = () => request('GET', '/api/dashboard');
+
 export const listTenancies = () => request('GET', '/api/tenancies');
 export const createTenancy = (t) => request('POST', '/api/tenancies', t);
 export const updateTenancy = (id, t) => request('PUT', `/api/tenancies/${id}`, t);

@@ -20,13 +20,13 @@ export function AuthProvider({ children }) {
 
 export const useAuth = () => useContext(AuthContext);
 
-// Logged-in users who open /login or /register go straight to their tenancy.
+// Logged-in users who open /login or /register go straight to Home.
 // Waits for the first "who am I" check, so a slow check can't log out
 // someone who has just signed in.
 export function GuestOnly({ children }) {
   const { user } = useAuth();
   if (user === undefined) return <p className="p-4 text-slate-600">Loading…</p>;
-  if (user) return <Navigate to="/tenancy" replace />;
+  if (user) return <Navigate to="/" replace />;
   return children;
 }
 

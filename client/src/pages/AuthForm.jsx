@@ -48,7 +48,7 @@ export default function AuthForm({ mode }) {
         ? await register({ name, email, password, postcode })
         : await login(email, password);
       setUser(data.user);
-      navigate('/tenancy');
+      navigate('/');
     } catch (err) {
       const f = err.fields || {};
       setError(f.name?.[0] || f.postcode?.[0] || f.email?.[0] || f.password?.[0] || err.message);
