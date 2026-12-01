@@ -4,24 +4,13 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { validate } from '../lib/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
+import { loadTenancy } from '../middleware/loadTenancy.js';
 import { daysBetween, rentDueDatesBetween } from '../rules/rent.js';
 
 // Mounted at /api/tenancies/:tenancyId. Every handler first loads the tenancy
 // with the session's householdId, so another household's tenancy is a 404.
 export const calendarRouter = Router({ mergeParams: true });
-calendarRouter.use(requireAuth);
-
-const tenancyParam = z.object({ tenancyId: z.string().min(1).max(40) });
-calendarRouter.use(validate(tenancyParam, 'params'));
-
-calendarRouter.use(async (req, res, next) => {
-  const tenancy = await prisma.tenancy.findFirst({
-    where: { id: req.valid.params.tenancyId, householdId: req.householdId },
-  });
-  if (!tenancy) return res.status(404).json({ error: 'Not found' });
-  req.tenancy = tenancy;
-  next();
-});
+calendarRouter.use(requireAuth, loadTenancy);
 
 const isoDate = (d) => d.toISOString().slice(0, 10);
 const money = (pence) => `£${(pence / 100).toLocaleString('en-GB', { minimumFractionDigits: pence % 100 ? 2 : 0 })}`;

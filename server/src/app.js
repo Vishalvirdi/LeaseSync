@@ -10,6 +10,7 @@ import { authRouter } from './routes/auth.js';
 import { tenanciesRouter } from './routes/tenancies.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { calendarRouter } from './routes/calendar.js';
+import { documentsRouter } from './routes/documents.js';
 import { icsRouter } from './routes/ics.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -67,6 +68,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/tenancies', tenanciesRouter);
+  app.use('/api/tenancies/:tenancyId/documents', documentsRouter);
   app.use('/api/tenancies/:tenancyId', calendarRouter);
   app.use('/api/dashboard', dashboardRouter);
 

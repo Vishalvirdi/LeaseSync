@@ -28,12 +28,14 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
 | `main` | `f891b88` on origin | Stages 1–3 and the dashboard (PRs #1, #3 and #4 merged) |
 | `stage_2` | `5fe6dd0` | Stage 2 plus review fixes, the sign-up/login redesign, name, postcode, strong passwords, the "Bad origin" fix (PR #2) |
 | `stage_3` | `8ce7a51` | Stage 3 and the Home dashboard. Merged to `main` (PR #4, `f891b88`). |
-| `stage_4` | see git log | Stage 4: key dates, the calendar, the ICS feed, and the design mock-ups in `docs/design/` |
+| `stage_4` | `b68295f` | Stage 4: key dates, the calendar, the ICS feed, and the design mock-ups in `docs/design/` (pushed) |
+| `stage_5` | uncommitted | Stage 5: document upload, per-page text and redaction. Built from `stage_4`. |
 
 - **Stages 1–2:** done.
 - **Stage 3:** the code is done and merged (PR #4). The account setup (Neon, Render, GitHub secret, branch protection) is still to do; see `docs/DEPLOY.md`.
 - **Stage 4:** built on `stage_4`: the KeyDate model, the calendar page, key dates and the private ICS feed. The one check left is "Google or Apple Calendar shows the rent days", which needs the live site.
-- **Last full check (2026-12-01):** 35/35 Playwright tests passed. `docker build` worked, and the production image applied all 4 migrations to an empty database and served the app.
+- **Stage 5:** built on `stage_5`: upload, per-page text and redaction (details below). Photos and scanned PDFs are checked, then refused with 422 until Gemini arrives in Stage 6.
+- **Last full check (2026-12-01, `stage_5`):** 52/52 Playwright tests passed and the audit was clean. The production image applied all 5 migrations to an empty database and read an uploaded 12-page PDF (simulated HTTPS).
 
 ## Architecture
 
@@ -59,6 +61,18 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
   - `routes/ics.js`: the public `GET /ics/<43-char token>.ics`, mounted outside `/api` (calendar apps can't log in).
     - It contains one RRULE rent event plus the key dates, with only the nickname and amounts (no name, email or address).
     - It's limited to 30 requests per minute, and unknown tokens get 404.
+  - `routes/documents.js` is mounted at `/api/tenancies/:tenancyId/documents` (it uses `middleware/loadTenancy.js`, shared with calendar.js):
+    - `POST /` is the upload. multer keeps files **in memory only**: 10 MB per file, one PDF of up to 60 pages, or up to 20 photos.
+    - The type is checked by its first bytes (`lib/files.js`). The PDF text of each page comes from **unpdf**.
+    - Text is redacted, then saved as Page rows. The status is `NEW` (waiting for AI). The file is never stored.
+    - Photos and scans (under 20 non-space characters per page) get 422. 61+ pages, a non-PDF or JPEG or PNG, or a broken PDF get 400. Over 10 MB gets 413.
+    - The optional form field `names` (landlord, agent, flatmates) is used for redaction only and never stored.
+    - `GET /` lists documents, `GET /:id` returns one with its pages, and `DELETE /:id` deletes it (send `{}` JSON).
+  - `lib/redact.js`: runs before anything is saved.
+    - The account holder becomes `[TENANT_1]` and typed names become `[NAME_n]`. A full name matches in any case; a surname alone only matches when capitalised.
+    - Other replacements: `[EMAIL]`, `[PHONE]`, `[BANK]` (sort codes, 8-digit account numbers, IBANs), `[POSTCODE]` and `[ADDRESS]` (number + street name).
+    - It also strips zero-width and control characters and tidies whitespace. The file name is redacted too.
+  - `middleware/security.js`: multipart is allowed **only** on `POST /api/tenancies/:id/documents`, and the Origin check still applies there. `uploadLimiter` allows 20 uploads per user per hour.
   - `lib/ics.js`: a hand-written RFC 5545 builder (escaping, lines folded at 75 bytes, CRLF). It's used instead of `ical-generator`, so there's no new dependency.
   - `rules/rent.js` also has `rentDueDatesBetween` and `rentRecurrenceRule`. Rent due on the 29th–31st becomes `BYMONTHDAY=28,…,N;BYSETPOS=-1`, so short months get their last day.
   - `rules/rent.js`: `rentDueDates`, `daysBetween` and `todayInUK`. All the maths is done in UTC.
@@ -155,5 +169,5 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
 2. Do the account setup in `docs/DEPLOY.md`: Neon (`DATABASE_URL` and `DIRECT_URL`), Render (Docker, health check `/api/health`, `SESSION_SECRET`, auto-deploy off), the GitHub secret `RENDER_DEPLOY_HOOK_URL`, branch protection requiring **test**, and Dependabot.
 3. Fix the open review comments, starting with the household check in `requireAuth` and `AI_MODE: 'fake'`.
 4. Once the site is live, subscribe to the ICS link in Google Calendar to finish Stage 4.
-5. Stage 5 (upload the agreement, read it page by page): see `docs/design/05-documents.png` and its README notes.
+5. Stage 6 (extract key terms with Gemini, and the Review page): see `docs/design/06-review-terms.png`. Plug photos and scans into Gemini, and send only redacted text.
 6. Fill in `docs/LEARNINGS.md`.

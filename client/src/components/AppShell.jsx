@@ -14,7 +14,7 @@ const NAV = [
   { to: '/', label: 'Home', icon: HomeIcon, end: true },
   { to: '/calendar', label: 'Calendar', icon: CalendarIcon },
   { to: '/tenancy', label: 'My tenancy', icon: PencilIcon },
-  { label: 'Documents', icon: FolderIcon, soon: true },
+  { to: '/documents', label: 'Documents', icon: FolderIcon },
   { label: 'Review', icon: ReviewIcon, soon: true },
   { label: 'Clause checks', icon: ShieldIcon, soon: true },
   { label: 'Ask', icon: ChatIcon, soon: true },

@@ -37,6 +37,25 @@ export const addKeyDate = (tenancyId, keyDate) =>
   request('POST', `/api/tenancies/${tenancyId}/key-dates`, keyDate);
 export const deleteKeyDate = (tenancyId, keyDateId) =>
   request('DELETE', `/api/tenancies/${tenancyId}/key-dates/${keyDateId}`, {}); // {} = JSON, required
+export const listDocuments = (tenancyId) => request('GET', `/api/tenancies/${tenancyId}/documents`);
+export const getDocument = (tenancyId, documentId) =>
+  request('GET', `/api/tenancies/${tenancyId}/documents/${documentId}`);
+export const deleteDocument = (tenancyId, documentId) =>
+  request('DELETE', `/api/tenancies/${tenancyId}/documents/${documentId}`, {});
+
+// The one request that sends files, not JSON. The browser sets the
+// multipart Content-Type (with its boundary) itself.
+export async function uploadDocument(tenancyId, { files, kind, names }) {
+  const form = new FormData();
+  form.append('kind', kind);
+  if (names) form.append('names', names);
+  for (const f of files) form.append('files', f);
+  const res = await fetch(`/api/tenancies/${tenancyId}/documents`, { method: 'POST', body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
 export const createFeedLink = (tenancyId) =>
   request('POST', `/api/tenancies/${tenancyId}/feed-link`, {});
 

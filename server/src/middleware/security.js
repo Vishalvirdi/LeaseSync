@@ -13,10 +13,15 @@ const allowedOrigins = new Set(
     .filter(Boolean)
 );
 
+// The ONE route allowed to send a file instead of JSON (path is relative to
+// the /api mount): POST /api/tenancies/:id/documents.
+const UPLOAD_ROUTE = /^\/tenancies\/[^/]+\/documents\/?$/;
+
 // Cross-site request protection for every change request:
 // 1. The Origin header must be this site or a trusted one (blocks other sites
-//    posting to us).
-// 2. The body must be JSON (an HTML form on another site can't send JSON).
+//    posting to us). This applies to the upload route too.
+// 2. The body must be JSON (an HTML form on another site can't send JSON),
+//    except multipart/form-data on the single upload route.
 export function sameOriginJsonOnly(req, res, next) {
   if (!CHANGE_METHODS.has(req.method)) return next();
 
@@ -25,7 +30,9 @@ export function sameOriginJsonOnly(req, res, next) {
   if (origin !== expected && !allowedOrigins.has(origin)) {
     return res.status(403).json({ error: 'Bad origin' });
   }
-  if (!req.is('application/json')) {
+  const isUpload =
+    req.method === 'POST' && UPLOAD_ROUTE.test(req.path) && req.is('multipart/form-data');
+  if (!isUpload && !req.is('application/json')) {
     return res.status(415).json({ error: 'Send JSON' });
   }
   next();
@@ -60,6 +67,17 @@ export const loginLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${emailForKey(req.body?.email)}`,
   message: { error: 'Too many attempts. Try again in 15 minutes.' },
+});
+
+// Uploads: 20 per user per hour. Reading a PDF is the heaviest thing the
+// server does, so this stops one account from tying it up.
+export const uploadLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: isTest ? 1000 : 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => `user|${req.userId ?? ipKeyGenerator(req.ip)}`,
+  message: { error: 'Too many uploads. Try again in an hour.' },
 });
 
 // Register: 10 accounts per IP per hour (raised in tests, which make many).
