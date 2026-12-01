@@ -58,3 +58,32 @@ export function rentDueDates({ startDate, rentFrequency, rentDueDay }, from, cou
   }
   return dates;
 }
+
+/**
+ * All rent due dates from `from` to `to` (inclusive), for a calendar view.
+ */
+export function rentDueDatesBetween(tenancy, from, to) {
+  if (to < from) return [];
+  const days = daysBetween(from, to) + 1;
+  const most = tenancy.rentFrequency === 'WEEKLY' ? Math.ceil(days / 7) + 1 : Math.ceil(days / 28) + 1;
+  return rentDueDates(tenancy, from, most).filter((d) => d <= to);
+}
+
+const ICAL_WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+
+/**
+ * The iCalendar repeat rule (RRULE) for the rent, so calendar apps show every
+ * rent day from one event.
+ * - Weekly: FREQ=WEEKLY;BYDAY=FR
+ * - Monthly, day 1–28: FREQ=MONTHLY;BYMONTHDAY=15
+ * - Monthly, day 29–31: "the last of days 28..N that exists this month", so
+ *   rent on the 31st falls on 30 Apr and 28/29 Feb, matching rentDueDates().
+ *   (A plain BYMONTHDAY=31 would skip short months entirely.)
+ */
+export function rentRecurrenceRule({ rentFrequency, rentDueDay }) {
+  if (rentFrequency === 'WEEKLY') return `FREQ=WEEKLY;BYDAY=${ICAL_WEEKDAYS[rentDueDay - 1]}`;
+  if (rentDueDay <= 28) return `FREQ=MONTHLY;BYMONTHDAY=${rentDueDay}`;
+  const days = [];
+  for (let d = 28; d <= rentDueDay; d++) days.push(d);
+  return `FREQ=MONTHLY;BYMONTHDAY=${days.join(',')};BYSETPOS=-1`;
+}

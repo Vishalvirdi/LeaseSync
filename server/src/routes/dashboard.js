@@ -25,16 +25,28 @@ dashboardRouter.get('/', async (req, res) => {
   if (!tenancy) return res.json({ name: user.name, today, tenancy: null, upcoming: [] });
 
   const startDate = tenancy.startDate.toISOString().slice(0, 10);
-  const upcoming = rentDueDates(
+  const rent = rentDueDates(
     { startDate, rentFrequency: tenancy.rentFrequency, rentDueDay: tenancy.rentDueDay },
     today,
     3
-  ).map((date) => ({
-    kind: 'RENT_DUE',
-    date,
-    daysAway: daysBetween(today, date),
-    amountPence: tenancy.rentPence,
-  }));
+  ).map((date) => ({ id: `rent-${date}`, kind: 'RENT_DUE', date, amountPence: tenancy.rentPence }));
+
+  const keyDates = await prisma.keyDate.findMany({
+    where: { tenancyId: tenancy.id, date: { gte: new Date(`${today}T00:00:00Z`) } },
+    orderBy: { date: 'asc' },
+    take: 5,
+  });
+
+  // The next rent days and key dates together, soonest first (at most 6).
+  const upcoming = [
+    ...rent,
+    ...keyDates.map((k) => ({
+      id: k.id, kind: k.kind, date: k.date.toISOString().slice(0, 10), title: k.title,
+    })),
+  ]
+    .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1))
+    .slice(0, 6)
+    .map((item) => ({ ...item, daysAway: daysBetween(today, item.date) }));
 
   res.json({
     name: user.name,

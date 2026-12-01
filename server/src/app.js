@@ -9,6 +9,8 @@ import { sameOriginJsonOnly } from './middleware/security.js';
 import { authRouter } from './routes/auth.js';
 import { tenanciesRouter } from './routes/tenancies.js';
 import { dashboardRouter } from './routes/dashboard.js';
+import { calendarRouter } from './routes/calendar.js';
+import { icsRouter } from './routes/ics.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const PgStore = connectPgSimple(session);
@@ -37,6 +39,11 @@ export function createApp() {
     res.json({ ok: true });
   });
 
+  // Private calendar feed for Google/Apple Calendar. Outside /api because
+  // calendar apps can't log in or send an Origin header; the secret token in
+  // the URL is the key (see routes/ics.js).
+  app.use('/ics', icsRouter);
+
   app.use('/api', sameOriginJsonOnly);
   app.use(
     '/api',
@@ -60,6 +67,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/tenancies', tenanciesRouter);
+  app.use('/api/tenancies/:tenancyId', calendarRouter);
   app.use('/api/dashboard', dashboardRouter);
 
   // Unknown /api routes get a JSON 404, never the React page.

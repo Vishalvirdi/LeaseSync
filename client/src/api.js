@@ -31,6 +31,15 @@ export const getMe = () => request('GET', '/api/auth/me');
 
 export const getDashboard = () => request('GET', '/api/dashboard');
 
+export const getCalendar = (tenancyId, from, to) =>
+  request('GET', `/api/tenancies/${tenancyId}/calendar?from=${from}&to=${to}`);
+export const addKeyDate = (tenancyId, keyDate) =>
+  request('POST', `/api/tenancies/${tenancyId}/key-dates`, keyDate);
+export const deleteKeyDate = (tenancyId, keyDateId) =>
+  request('DELETE', `/api/tenancies/${tenancyId}/key-dates/${keyDateId}`, {}); // {} = JSON, required
+export const createFeedLink = (tenancyId) =>
+  request('POST', `/api/tenancies/${tenancyId}/feed-link`, {});
+
 export const listTenancies = () => request('GET', '/api/tenancies');
 export const createTenancy = (t) => request('POST', '/api/tenancies', t);
 export const updateTenancy = (id, t) => request('PUT', `/api/tenancies/${id}`, t);

@@ -12,87 +12,148 @@
 - Made-up agreements and letters only. Never real ones.
 - Do only the step I ask for, then stop and explain it simply.
 
-The build plan (stages 0–12) is `../LeaseSync — Build Plan (JavaScript stack).docx`.
+The build plan (stages 0–12) is `../LeaseSync — Build Plan (JavaScript stack).docx`. Deploy setup is in `docs/DEPLOY.md`.
+Screen designs for every stage are in `docs/design/`. Read its README before building a screen; it lists the required changes (no street address, no "AST", no fake data).
 
-## Status (last updated 2026-11-30)
+## Working preferences
 
-- **Stage 1 (setup):** done. Merged to `main` via PR #1.
-- **Stage 2 (accounts, households, tenancies):** done, and the CodeRabbit review fixes are in (commit `c44306a`). 12/12 Playwright tests pass, and `docker build .` works. It's pushed to `origin/stage_2`, but there's **no PR yet**.
-- **Stage 3 (Neon, Render, CI):** not started.
-- **Branches:** `main` (Stage 1), `stage_1` (merged) and `stage_2` (current). The local `stage_4` branch is a leftover that only has the first commit, so it can be deleted.
+- **Don't start Docker or run the Playwright suite unless I ask.** When tests can't run, say so and rely on CI.
+- **Don't merge to `main` yourself.** Push the branch; I merge through a PR.
+- **Commits from PowerShell:** write the message to a file and run `git commit -F <file>`. A here-string gets split into pathspecs.
+
+## Status (last updated 2026-12-01)
+
+| Branch | Head | Contents |
+|---|---|---|
+| `main` | `f891b88` on origin | Stages 1–3 and the dashboard (PRs #1, #3 and #4 merged) |
+| `stage_2` | `5fe6dd0` | Stage 2 plus review fixes, the sign-up/login redesign, name, postcode, strong passwords, the "Bad origin" fix (PR #2) |
+| `stage_3` | `8ce7a51` | Stage 3 and the Home dashboard. Merged to `main` (PR #4, `f891b88`). |
+| `stage_4` | see git log | Stage 4: key dates, the calendar, the ICS feed, and the design mock-ups in `docs/design/` |
+
+- **Stages 1–2:** done.
+- **Stage 3:** the code is done and merged (PR #4). The account setup (Neon, Render, GitHub secret, branch protection) is still to do; see `docs/DEPLOY.md`.
+- **Stage 4:** built on `stage_4`: the KeyDate model, the calendar page, key dates and the private ICS feed. The one check left is "Google or Apple Calendar shows the rent days", which needs the live site.
+- **Last full check (2026-12-01):** 35/35 Playwright tests passed. `docker build` worked, and the production image applied all 4 migrations to an empty database and served the app.
 
 ## Architecture
 
 - **Root:** npm workspaces (`client`, `server`).
-  - `npm run build`: generates the Prisma client, then builds React.
+  - `npm run build`: runs `prisma generate`, then builds React.
   - `npm start`: runs the server.
   - `npm test`: runs Playwright.
+  - `npm run audit`: runs `scripts/audit.mjs`.
 - **Server, `server/src/`:**
-  - `app.js` sets up helmet, JSON, and `/api/health`. For `/api` it adds the Origin and JSON-only check and express-session (stored in Postgres via connect-pg-simple). It mounts the routes, serves `client/dist`, and has an error handler that never sends stack traces.
-  - `db.js` is the one Prisma client, using `@prisma/adapter-pg`.
-  - `routes/auth.js` handles register, login, logout and me.
-    - Passwords use argon2, and login starts a new session.
+  - `app.js`: helmet, JSON and `/api/health`. On `/api`, it adds the Origin and JSON-only check and express-session (stored in Postgres). Mounts `/api/auth`, `/api/tenancies` and `/api/dashboard`, serves `client/dist`, and its error handler never sends stack traces.
+  - `routes/auth.js`: register, login, logout and me.
+    - Register needs a name (1–80 characters), an email, a **strong password** (10+ characters with lowercase, uppercase, a number and a special character) and an optional postcode.
+    - Login only requires a password to be present, so old accounts still work.
     - A duplicate email returns 409, including Prisma's P2002 error when two sign-ups race.
-    - `me` also checks the user is still a member of the session's household.
-  - `routes/tenancies.js` handles list, create, get and update. Every query, including the read-back after an update, is filtered by `req.householdId`.
-  - `middleware/requireAuth.js` returns 401 if there's no session.
-  - `middleware/security.js` has the Origin and JSON check and the login and register rate limits.
-  - `lib/validate.js` is the Zod middleware: 400 with `fields` on bad input, cleaned data in `req.valid`.
+    - `me` checks household membership. Responses include `name` and `postcode`.
+  - `routes/tenancies.js`: list, create, get and update. Every query is filtered by `req.householdId`, and input is `.strict()`.
+  - `routes/dashboard.js`: `GET /api/dashboard` returns `{ name, today, tenancy, upcoming }`, where `upcoming` is the next 3 rent dates plus upcoming key dates (at most 6), each with `daysAway`. It's household-scoped.
+  - `routes/calendar.js` is mounted at `/api/tenancies/:tenancyId`, and every handler loads the tenancy by `householdId` first:
+    - `GET /calendar?from&to` (at most 62 days) returns rent from the rules plus key dates.
+    - `POST /key-dates` adds a key date. `RENT_DUE` isn't allowed, since rent is calculated.
+    - `DELETE /key-dates/:id` deletes a key date (MANUAL ones only). Send a `{}` JSON body.
+    - `POST /feed-link` returns a new private feed URL. Only its SHA-256 hash is stored, so the old link dies.
+  - `routes/ics.js`: the public `GET /ics/<43-char token>.ics`, mounted outside `/api` (calendar apps can't log in).
+    - It contains one RRULE rent event plus the key dates, with only the nickname and amounts (no name, email or address).
+    - It's limited to 30 requests per minute, and unknown tokens get 404.
+  - `lib/ics.js`: a hand-written RFC 5545 builder (escaping, lines folded at 75 bytes, CRLF). It's used instead of `ical-generator`, so there's no new dependency.
+  - `rules/rent.js` also has `rentDueDatesBetween` and `rentRecurrenceRule`. Rent due on the 29th–31st becomes `BYMONTHDAY=28,…,N;BYSETPOS=-1`, so short months get their last day.
+  - `rules/rent.js`: `rentDueDates`, `daysBetween` and `todayInUK`. All the maths is done in UTC.
+    - Monthly due days 29–31 fall on the last day of shorter months.
+    - Weekly due days run from Monday = 1 to Sunday = 7.
+    - No dates before the tenancy start, and a date due today counts.
+  - `lib/postcode.js`: `postcodeField` (Zod: UK format, normalised to "SW1A 1AA") and `postcodeExists()`.
+    - `postcodeExists()` asks **postcodes.io** from the server only, with a 3-second timeout.
+    - It lets sign-up through if the service is down, and it's skipped when `NODE_ENV=test`.
+  - `lib/validate.js`: the Zod middleware. Bad input gets 400 with `fields`; clean data goes on `req.valid`.
+  - `middleware/security.js`:
+    - The Origin check accepts this site plus the addresses in `ALLOWED_ORIGINS`, which is for dev only: the Vite page at `http://localhost:5173`.
+    - Change requests must be JSON.
+    - Login rate limits: `loginIpLimiter` (50 per IP per 15 minutes), then `loginLimiter` (5 failures per IP and email; emails over 254 characters share one key).
+    - Register is limited to 10 per IP per hour.
+  - `middleware/requireAuth.js` returns 401 without a session.
+  - `db.js` is the one Prisma client, using `@prisma/adapter-pg`.
 - **Database, `server/prisma/`:**
-  - `schema.prisma` has User, Household, Membership (OWNER/MEMBER), Tenancy and Session (the `session` table).
-  - `seed.js` creates "Flat 2" for `demo@leasesync.test`. It never prints a password. Set `SEED_PASSWORD` in `server/.env` to be able to log in as the demo user.
-  - The config is `server/prisma.config.js`, which loads `server/.env`.
+  - Tables: User (`name?`, `postcode?`, never a full address), Household, Membership, Tenancy and Session.
+  - Migrations: `init`, `add_user_name` and `add_user_postcode`.
+  - `seed.js` creates "Flat 2" for `demo@leasesync.test` and never prints a password. Set `SEED_PASSWORD` to log in as the demo user.
+  - `prisma.config.js` uses `DIRECT_URL || DATABASE_URL`.
 - **Client, `client/src/`:**
-  - `App.jsx` holds the router (`/`, `/register`, `/login`, `/tenancy`) and the header. If logout fails, the header shows an error and Try again, and the user stays logged in.
-  - `auth.jsx` provides AuthProvider, RequireLogin and GuestOnly. Both guards wait for the first `getMe()` check, so a slow check can't undo a sign-in.
-  - `api.js` handles every fetch and throws `ApiError`.
-  - `pages/AuthForm.jsx` is the login and register page.
-  - `pages/MyTenancy.jsx` loads with a state of `loading`, `ready` or `failed`, and offers retry on `failed`. The form only shows once it's ready, so a save never creates a duplicate tenancy. Fields lock while saving, and a deposit that isn't a number is rejected on the client.
-  - `components/Field.jsx` is the shared form field.
+  - `App.jsx`: `/register` and `/login` (full-screen, GuestOnly). Everything else is inside `RequireLogin` + `AppShell`: `/` (Dashboard) and `/tenancy` (MyTenancy). Sign-up and login land on `/`.
+  - `components/AuthLayout.jsx`: the split-screen auth layout.
+    - A teal brand panel on the left, hidden on phones.
+    - Exactly one screen tall on large screens (`lg:h-dvh`).
+    - On short screens, the secondary text hides (`[@media(max-height:780px/620px)]:hidden`).
+  - `pages/AuthForm.jsx`: sign-up and login.
+    - Sign-up has Full name, an optional Postcode, Email, and Password with a show/hide toggle and a live 5-rule checklist.
+    - Sign-up also has a required "not legal advice" checkbox.
+  - `components/AppShell.jsx`:
+    - The sidebar: logo, tenancy card, nav (future pages show "Soon"), user and log out with retry.
+    - The top bar: tenancy nickname · postcode, the Shelter helpline link, an initials avatar.
+    - A compact nav on small screens.
+  - `pages/Dashboard.jsx`:
+    - The greeting, and cards for rent, deposit and notice to leave (2 months, Shelter link).
+    - A "Coming up" list of rent dates, tenancy detail cards, a "Coming to LeaseSync" card and the disclaimer.
+    - A welcome card when there's no tenancy yet.
+  - `pages/MyTenancy.jsx`:
+    - Loads as loading, ready or failed, with retry on failure, and fields lock while saving.
+    - A deposit that isn't a number is rejected on the client.
+    - After an uncertain create, it re-checks with the server to avoid making a duplicate.
+  - `components/icons.jsx` holds inline SVG icons (no icon library), and `components/Field.jsx` is the shared form field.
+  - The logo and favicon files are in `client/public/leasesync-logo/`.
+- **CI, `.github/workflows/ci.yml`:**
+  - **test** runs on pull requests and on pushes to `main`: Postgres 17 service, `npm ci`, `npm run audit`, Playwright, and the report uploaded on failure.
+  - **deploy** runs only on `main` after tests pass, and calls the secret `RENDER_DEPLOY_HOOK_URL`.
+- **Production, `Dockerfile`:**
+  - The build stage runs `npm run build` with a placeholder `DATABASE_URL`.
+  - The run stage has OpenSSL and the Prisma CLI (`prisma` is a dependency, not a dev dependency), runs as the `node` user, and starts with `npm run start:prod` (`prisma migrate deploy && node src/index.js`).
 - **Tests, `tests/`:**
-  - `health.spec.js` and `auth.spec.js`.
-  - `helpers.js` provides API clients that send an Origin header.
-  - `global-setup.js` runs `prisma migrate deploy` and then empties all tables in `leasesync_test`. It refuses any database whose name doesn't end in `_test`.
-  - Playwright builds the app and starts it on port **3100** with `NODE_ENV=test`.
-- **Local database:** Docker Postgres 17 runs on **localhost:5433**, not 5432, because a separate Windows Postgres uses 5432. There are two databases: `leasesync` (dev) and `leasesync_test`.
-- **Env:** `server/.env` holds `PORT`, `NODE_ENV`, `DATABASE_URL` and `SESSION_SECRET`. The template is `.env.example`. The server loads it with `node --env-file-if-exists=.env`.
+  - Spec files: `health.spec.js`, `auth.spec.js` and `rules.spec.js` (logic tests for the rent rules).
+  - `helpers.js` holds `PASSWORD = 'Correct-Horse-42!'` and API clients with an Origin header. Registration needs a name.
+  - `global-setup.js` runs `migrate deploy` and then TRUNCATEs `leasesync_test`. It refuses any database not named `*_test`.
+  - Playwright starts the app on port **3100**.
+- **Local setup:**
+  - Docker Postgres 17 runs on **localhost:5433**, with the `leasesync` and `leasesync_test` databases.
+  - `server/.env` holds `PORT`, `NODE_ENV`, `DATABASE_URL`, `SESSION_SECRET` and `ALLOWED_ORIGINS`.
+  - To run the app: `docker compose up -d`, then `npm run dev:server` and `npm run dev:client`, then open http://localhost:5173.
 
 ## Technical decisions
 
-- **Prisma pinned to 7.10.1.** npm's `latest` tag is an 8.0 pre-release.
-- **Generated Prisma client.** Prisma 7 dropped `prisma-client-js`, so the `prisma-client` generator writes `.ts` files to `server/src/generated/prisma`. Node 24 runs them directly. They're gitignored, rebuilt by `npm run db:generate`, and must not be edited.
-- **Test reset.** Prisma blocks `migrate reset` when Claude Code runs it, so tests use `migrate deploy` followed by TRUNCATE instead. Don't switch back.
-- **Money.** It's stored as whole pence (`rentPence`, `depositPence`).
-- **Rent due day.** For monthly rent, `rentDueDay` is 1–31. For weekly rent it's 1–7, with Monday as 1.
-- **Postcodes.** They're stored as uppercase with a single space.
-- **Rate limits.** Login allows 5 failures per IP and email in 15 minutes. Register allows 10 per IP per hour, or 1000 in tests. The store is in memory, so Playwright always starts a fresh server.
-- **Unknown fields.** Tenancy input is `.strict()`, so sending `householdId` returns 400.
-- **React Router 8** was added to the client. It's in the build plan's stack.
-- **Commits from PowerShell.** Write multi-line commit messages to a file and run `git commit -F <file>`. A PowerShell here-string with quotes gets split into separate pathspecs.
-- **Dockerfile.** The build stage runs `npm run build` with a placeholder `DATABASE_URL`, which is needed only for `prisma generate`. The run stage copies `src/generated` and `client/dist` and runs as the `node` user.
+- **Prisma 7.10.1 is pinned**, because npm's `latest` tag is an 8.0 pre-release. The `prisma-client` generator writes `.ts` files to `server/src/generated/prisma`. They're gitignored, Node 24 runs them directly, and they must never be edited.
+- **Test reset.** Prisma blocks `migrate reset` from Claude Code, so tests use `migrate deploy` followed by TRUNCATE. Don't switch back.
+- **Audit exception.** `scripts/audit.mjs` fails on any high or critical advisory except `GHSA-7589-6fvf-x4pw`: the `effect` ReDoS that Prisma 7.10.1's `@prisma/config` pins. It's only used at CLI time, and npm 12 overrides don't apply to it (four tries failed). Remove the exception when a Prisma 7.x release ships `effect` 3.22.1 or later.
+- **Data minimisation.**
+  - The user chose **postcode only, no full address**.
+  - Mock-ups that show a street address, "AST" labels (abolished 1 May 2026), SMS alerts or invented reference numbers are changed to accurate content.
+  - Features that don't exist yet are shown as "Coming soon" rather than with fake data.
+- **Calendar.** It will be a **hand-built grid** (React, Tailwind, and the rules in `server/src/rules/`), not FullCalendar. The user chose this.
+- **Rent-date maths** uses UTC `Date` arithmetic in `rules/rent.js`, not date-fns (the plan lists date-fns, but it isn't installed). Ask before adding date-fns.
+- **Money** is stored as whole pence. **Rent due day** is 1–31 for monthly rent and 1–7 (Monday = 1) for weekly. **Postcodes** are stored as uppercase with a single space.
 
 ## Known issues
 
-- **Disk space on C:.** C: was full, which caused the npm "no space" error, the Node out-of-memory crashes and Docker stopping. The npm cache was moved to `E:\npm-cache`. C: still has only about 3 GB free, so if Docker or Node crash, check free space first.
-- **Blocked install scripts.** npm 12 blocks install scripts for argon2, prisma and @prisma/engines. Everything works anyway because argon2 ships prebuilt binaries and the Prisma engines are present. If a fresh install breaks, run `npm install-scripts ls`.
-- **Production migrations.** The production image doesn't include the `prisma` CLI, which is a dev dependency, so it can't run `migrate deploy` yet. This needs fixing in Stage 3.
-- **Login timing.** Login skips argon2 when the email doesn't exist, which is a small timing difference. Consider fixing it in the Stage 12 security review.
-- **Open comments from PR #1 (Stage 1, merged):**
-  - Add `AI_MODE: 'fake'` to the Playwright `webServer.env`.
-  - Reword the `docker-compose.yml` comment: localhost binding is safe on Docker Desktop, but on Linux it needs Docker Engine 28 or later.
-  - Already fixed: `reuseExistingServer` is now `false`.
-- **No GitHub CLI.** `gh` isn't installed, so read PR comments through the GitHub REST API instead. The CodeRabbit CLI is at `%LOCALAPPDATA%\Programs\coderabbit\coderabbit.exe`, but no local review results are saved for `stage_2`.
-- `docs/LEARNINGS.md` still has empty Stage 1 bullets, and Stage 2 isn't written up.
+- **Disk space on C:** keeps running out, and that crashes Docker, Node ("heap out of memory") and npm. The npm cache is on `E:\npm-cache`. Check `(Get-PSDrive C).Free` first when anything crashes.
+- **The production image is 747 MB** (it was 253 MB) because it includes the Prisma CLI for migrations. Slim it down later if needed.
+- **npm 12 blocks install scripts** for argon2, prisma and @prisma/engines. They still work: argon2 ships prebuilt binaries and the Prisma engines are present.
+- **Open PR #1 comments:** add `AI_MODE: 'fake'` to the Playwright `webServer.env`, and reword the localhost comment in `docker-compose.yml` (Linux needs Docker Engine 28 or later).
+- **Open minor CodeRabbit comments on PR #2:**
+  - A failed `/me` check is treated as being logged out.
+  - Infinite deposit amounts aren't rejected.
+  - A slow tenancy load can overwrite edits.
+  - `SEED_PASSWORD` length isn't checked.
+  - `requireAuth` should check household membership on every request (the most important one).
+- **Login timing:** login skips argon2 when the email doesn't exist. Fix this in the Stage 12 review.
+- **No `gh` CLI:** read PRs through the GitHub REST API instead. The CodeRabbit CLI is at `%LOCALAPPDATA%\Programs\coderabbit\coderabbit.exe`.
+- **`docs/LEARNINGS.md`** still has empty bullets for Stages 1–3.
 
 ## Next steps
 
-1. Open a PR for `stage_2`, let CodeRabbit review it, fix any valid findings, and merge when it's green.
-2. Fix the 2 open PR #1 comments: `AI_MODE: 'fake'` and the compose comment.
-3. Fill in `docs/LEARNINGS.md` for Stages 1 and 2.
-4. Start Stage 3 on a new branch (`stage_3`):
-   - Set up a Neon project (region nearest the UK, 0.25 CU) with `DATABASE_URL` and `DIRECT_URL`.
-   - Set up a Render Free web service from the Dockerfile, with the health check at `/api/health`.
-   - Make the start script run `prisma migrate deploy` (the image will need the CLI).
-   - Turn Render auto-deploy off and save its deploy hook as a GitHub secret.
-   - Write `.github/workflows/ci.yml`: a Postgres service with `TEST_DATABASE_URL`, `npm ci`, `npm audit --audit-level=high`, Playwright install and tests, the HTML report on failure, and the deploy hook on `main`.
-   - Turn on branch protection.
+1. Open a PR from `stage_4` to `main`. Let CI and CodeRabbit run, then fix any failures or valid findings. The user merges it.
+2. Do the account setup in `docs/DEPLOY.md`: Neon (`DATABASE_URL` and `DIRECT_URL`), Render (Docker, health check `/api/health`, `SESSION_SECRET`, auto-deploy off), the GitHub secret `RENDER_DEPLOY_HOOK_URL`, branch protection requiring **test**, and Dependabot.
+3. Fix the open review comments, starting with the household check in `requireAuth` and `AI_MODE: 'fake'`.
+4. Once the site is live, subscribe to the ICS link in Google Calendar to finish Stage 4.
+5. Stage 5 (upload the agreement, read it page by page): see `docs/design/05-documents.png` and its README notes.
+6. Fill in `docs/LEARNINGS.md`.
