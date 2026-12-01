@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { deleteDocument, extractDocumentTerms, getDocument, listDocuments, uploadDocument } from '../api.js';
 import { useTenancy } from '../tenancy.jsx';
+import AiProgress from '../components/AiProgress.jsx';
+import PageLoader from '../components/PageLoader.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { buttonClass, inputClass } from '../components/Field.jsx';
 import { ArrowRightIcon, FileIcon, LockIcon, UploadIcon } from '../components/icons.jsx';
@@ -11,6 +13,10 @@ const SHELTER = 'https://england.shelter.org.uk/housing_advice';
 const CITIZENS_ADVICE = 'https://www.citizensadvice.org.uk/housing/';
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 20; // server: up to 10 PDFs, or up to 20 photos
+
+const STEPS_LETTER = ['Uploading your files', 'Reading each page', 'Removing personal details'];
+const STEPS_AGREEMENT = [...STEPS_LETTER, 'Asking AI for the key terms', 'Checking every quote against its page'];
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const STATUS = {
   NEW: { label: 'Text read', tone: 'bg-slate-100 text-slate-700 ring-slate-200' },
@@ -32,7 +38,7 @@ export default function Documents() {
   const [deleteError, setDeleteError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [reading, setReading] = useState(() => new Set()); // documents the AI is reading now
-  const [aiNote, setAiNote] = useState(null);
+  const [progress, setProgress] = useState(null); // the progress card, or null
 
   // Reload when the tenancy chosen in the sidebar changes; ignore late replies.
   const load = useCallback(() => {
@@ -65,23 +71,51 @@ export default function Documents() {
     );
   }
 
+  // ---- Progress card: upload, then the AI reads each agreement ----
+  function onUploadStart(kind) {
+    setProgress({
+      steps: kind === 'AGREEMENT' ? STEPS_AGREEMENT : STEPS_LETTER,
+      current: 0,
+      startedAt: Date.now(),
+      state: 'working',
+    });
+  }
+  const onUploadFailed = () => setProgress(null); // the form shows the error itself
+  const step = (current) => setProgress((p) => p && { ...p, current });
+
   // After an upload, the AI reads each agreement's terms, one at a time.
-  // The upload itself is already saved; this can be retried from Review.
+  // The upload itself is already saved, so a busy AI can simply be retried.
   async function onUploaded(uploaded) {
     load();
     setOpenId(uploaded[0].id);
+    // Reading pages and removing personal details already happened on the
+    // server during the upload; tick those steps off.
+    step(1);
+    await pause(350);
+    step(2);
+    await pause(350);
     const agreementsUp = uploaded.filter((d) => d.kind === 'AGREEMENT');
-    if (agreementsUp.length === 0) return;
-    setReading(new Set(agreementsUp.map((d) => d.id)));
-    setAiNote('Reading the key terms with AI…');
+    if (agreementsUp.length === 0) {
+      const pages = uploaded.reduce((n, d) => n + d.pageCount, 0);
+      setProgress((p) => p && { ...p, state: 'done', message: `${pages} pages read and saved.` });
+      return;
+    }
+    await readAgreements(agreementsUp);
+  }
+
+  async function readAgreements(docsToRead) {
+    setProgress((p) => ({ ...(p ?? { steps: STEPS_AGREEMENT, startedAt: Date.now() }), current: 3, state: 'working', message: null, action: null }));
+    setReading(new Set(docsToRead.map((d) => d.id)));
     let found = 0;
+    const failed = [];
     let problem = null;
-    for (const d of agreementsUp) {
+    for (const d of docsToRead) {
       try {
         const result = await extractDocumentTerms(tenancy.id, d.id);
         found += result.terms.length;
       } catch (err) {
         problem = err.message;
+        failed.push(d);
       }
       setReading((prev) => {
         const next = new Set(prev);
@@ -89,8 +123,24 @@ export default function Documents() {
         return next;
       });
     }
-    setAiNote(problem ?? `${found} key terms are ready to review.`);
     load();
+    if (failed.length) {
+      setProgress((p) => ({
+        ...p,
+        state: 'error',
+        message: problem,
+        retry: failed,
+      }));
+      return;
+    }
+    step(4);
+    await pause(500);
+    setProgress((p) => ({
+      ...p,
+      state: 'done',
+      message: `${found} key terms are ready to review.`,
+      reviewId: docsToRead[0].id,
+    }));
   }
 
   function askDelete(doc) {
@@ -135,13 +185,30 @@ export default function Documents() {
         </span>
       </div>
 
-      {tenancy && <UploadCard tenancyId={tenancy.id} onUploaded={onUploaded} />}
+      {tenancy && (
+        <UploadCard tenancyId={tenancy.id} onStart={onUploadStart} onFailed={onUploadFailed} onUploaded={onUploaded} />
+      )}
 
-      {aiNote && (
-        <p aria-live="polite" data-testid="ai-note"
-          className="rounded-xl bg-white px-4 py-2 text-sm text-slate-700 shadow-sm ring-1 ring-slate-200/70">
-          {aiNote}
-        </p>
+      {progress && (
+        <AiProgress
+          title="Reading your documents"
+          steps={progress.steps}
+          current={progress.current}
+          startedAt={progress.startedAt}
+          state={progress.state}
+          message={progress.message}
+          action={
+            progress.state === 'done' && progress.reviewId ? (
+              <Link to={`/review?doc=${progress.reviewId}`} className={`${buttonClass} inline-flex items-center gap-2`}>
+                Review terms <ArrowRightIcon className="h-4 w-4" />
+              </Link>
+            ) : progress.state === 'error' && progress.retry ? (
+              <button onClick={() => readAgreements(progress.retry)} className={buttonClass}>Try again</button>
+            ) : progress.state !== 'working' ? (
+              <button onClick={() => setProgress(null)} className="text-sm text-slate-500 hover:text-slate-800">Dismiss</button>
+            ) : null
+          }
+        />
       )}
 
       <div className="flex items-start gap-3 rounded-2xl bg-teal-50/60 px-5 py-4 text-sm text-slate-700 ring-1 ring-teal-100">
@@ -172,7 +239,9 @@ export default function Documents() {
             <button onClick={load} className={buttonClass}>Try again</button>
           </div>
         ) : docs.length === 0 ? (
-          <p className="px-5 py-8 text-center text-slate-500">{state === 'loading' ? 'Loading…' : 'No documents yet.'}</p>
+          state === 'loading'
+            ? <div className="py-2"><PageLoader label="Loading your documents" /></div>
+            : <p className="px-5 py-8 text-center text-slate-500">No documents yet.</p>
         ) : (
           <ul className="divide-y divide-slate-100">
             {docs.map((d) => (
@@ -250,7 +319,7 @@ export default function Documents() {
   );
 }
 
-function UploadCard({ tenancyId, onUploaded }) {
+function UploadCard({ tenancyId, onStart, onFailed, onUploaded }) {
   const id = useId();
   const input = useRef(null);
   const [files, setFiles] = useState([]);
@@ -291,6 +360,7 @@ function UploadCard({ tenancyId, onUploaded }) {
     }
     setBusy(true);
     setMessage(null);
+    onStart(kind);
     try {
       const { documents } = await uploadDocument(tenancyId, { files, kind, names });
       const pages = documents.reduce((n, d) => n + d.pageCount, 0);
@@ -306,6 +376,7 @@ function UploadCard({ tenancyId, onUploaded }) {
       onUploaded(documents);
     } catch (err) {
       setMessage({ ok: false, text: err.message });
+      onFailed();
     } finally {
       setBusy(false);
     }

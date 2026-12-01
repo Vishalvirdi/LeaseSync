@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createTenancy, deleteTenancy, listTenancies, updateTenancy } from '../api.js';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
+import PageLoader from '../components/PageLoader.jsx';
 import Field, { buttonClass, inputClass } from '../components/Field.jsx';
 import { CalendarIcon, HouseIcon, PencilIcon, PoundIcon, ShieldIcon } from '../components/icons.jsx';
 import { longDate, money } from '../keyDates.js';
@@ -68,7 +69,7 @@ export default function MyTenancy() {
       </div>
     );
   }
-  if (!tenancies) return <p className="text-slate-600">Loading…</p>;
+  if (!tenancies) return <PageLoader label="Loading your tenancies" />;
 
   async function onSaved(tenancy, wasNew) {
     setEditing(null);
@@ -200,7 +201,7 @@ function TenancyTile({ t, isCurrent, showCurrent, onEdit, onDelete, onMakeCurren
         isCurrent && showCurrent ? 'ring-2 ring-teal-600' : 'ring-slate-200/70'
       }`}
     >
-      <div className="relative bg-gradient-to-br from-teal-700 to-teal-600 px-5 py-4 text-white">
+      <div className="relative bg-linear-to-br from-teal-700 to-teal-600 px-5 py-4 text-white">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
             <HouseIcon className="h-5 w-5" />
