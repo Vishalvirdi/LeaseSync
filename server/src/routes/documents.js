@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { detectType, looksScanned, pdfPages, PdfError } from '../lib/files.js';
 import { parseNames, redact } from '../lib/redact.js';
+import { recalculateRules } from '../lib/recalculate.js';
 import { validate } from '../lib/validate.js';
 import { loadTenancy } from '../middleware/loadTenancy.js';
 import { requireAuth } from '../middleware/requireAuth.js';
@@ -160,5 +161,6 @@ documentsRouter.delete('/:documentId', validate(docParam, 'params'), async (req,
     where: { id: req.valid.params.documentId, tenancyId: req.tenancy.id },
   });
   if (count === 0) return res.status(404).json({ error: 'Not found' });
+  await recalculateRules(req.tenancy.id); // its terms (and flags) are gone
   res.status(204).end();
 });

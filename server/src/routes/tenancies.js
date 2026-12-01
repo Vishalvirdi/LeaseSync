@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { validate } from '../lib/validate.js';
 import { postcodeField } from '../lib/postcode.js';
+import { recalculateRules } from '../lib/recalculate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 
 export const tenanciesRouter = Router();
@@ -18,11 +19,16 @@ const tenancyInput = z
     rentDueDay: z.number().int().min(1).max(31),
     depositPence: z.number().int().min(0).max(10_000_000).nullish(),
     depositScheme: z.string().trim().max(60).nullish(),
+    lastRentIncrease: z.iso.date('Use YYYY-MM-DD').nullish(),
   })
   .strict() // unknown fields (like householdId) are rejected, not ignored
   .refine((t) => t.rentFrequency === 'MONTHLY' || t.rentDueDay <= 7, {
     path: ['rentDueDay'],
     message: 'For weekly rent, use 1 (Monday) to 7 (Sunday)',
+  })
+  .refine((t) => !t.lastRentIncrease || t.lastRentIncrease >= t.startDate, {
+    path: ['lastRentIncrease'],
+    message: "Can't be before the tenancy started",
   });
 
 const idParam = z.object({ id: z.string().min(1).max(40) });
@@ -39,6 +45,7 @@ function toJson(t) {
     rentDueDay: t.rentDueDay,
     depositPence: t.depositPence,
     depositScheme: t.depositScheme,
+    lastRentIncrease: t.lastRentIncrease ? t.lastRentIncrease.toISOString().slice(0, 10) : null,
     status: t.status,
   };
 }
@@ -49,6 +56,7 @@ function toData(input) {
     startDate: new Date(`${input.startDate}T00:00:00Z`),
     depositPence: input.depositPence ?? null,
     depositScheme: input.depositScheme || null,
+    lastRentIncrease: input.lastRentIncrease ? new Date(`${input.lastRentIncrease}T00:00:00Z`) : null,
   };
 }
 
@@ -67,6 +75,7 @@ tenanciesRouter.post('/', validate(tenancyInput), async (req, res) => {
   const row = await prisma.tenancy.create({
     data: { ...toData(req.valid.body), householdId: req.householdId },
   });
+  await recalculateRules(row.id);
   res.status(201).json({ tenancy: toJson(row) });
 });
 
@@ -88,6 +97,7 @@ tenanciesRouter.put(
       data: toData(req.valid.body),
     });
     if (count === 0) return res.status(404).json({ error: 'Not found' });
+    await recalculateRules(req.valid.params.id);
     const row = await prisma.tenancy.findFirst({
       where: { id: req.valid.params.id, householdId: req.householdId },
     });

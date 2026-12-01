@@ -15,7 +15,7 @@ The mock-ups show the **look**. Where one contradicts the build plan, the law or
 | `04-calendar.png` | Calendar | 4 | ⬜ Next |
 | `05-documents.png` | Documents (upload, stored files, email forwarding) | 5 (upload), 9 (email forwarding) | ✅ Upload, list and page viewer built (`Documents.jsx`); email forwarding comes in Stage 9 |
 | `06-review-terms.png` | Review extracted terms | 6 | ✅ Built (`Review.jsx`): term cards with quote, page, confidence, Check this, and Confirm/Edit/Skip beside a highlighted page |
-| `07-clause-checks*.png` | Clause checks and the move-out planner | 7 | ⬜ |
+| `07-clause-checks*.png` | Clause checks and the move-out planner | 7 | ✅ Built (`Clauses.jsx`): flags with quote and Shelter link, rule dates, move-out planner, rent increase checker. No "draft notice letter" (not in plan) |
 | `08-ask.png` | Ask your agreement | 8 | ⬜ |
 | `09-settings.png` | Settings: reminders, flatmates, privacy, delete account | 10, 11, 12 | ⬜ |
 

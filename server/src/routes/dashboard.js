@@ -57,9 +57,12 @@ dashboardRouter.get('/', validate(dashboardQuery, 'query'), async (req, res) => 
     .slice(0, 6)
     .map((item) => ({ ...item, daysAway: daysBetween(today, item.date) }));
 
+  const flagsCount = await prisma.flag.count({ where: { tenancyId: tenancy.id } });
+
   res.json({
     name: user.name,
     today,
+    flagsCount,
     tenancy: {
       id: tenancy.id,
       nickname: tenancy.nickname,

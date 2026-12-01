@@ -16,6 +16,7 @@ const EMPTY = {
   rentDueDay: '1',
   deposit: '',
   depositScheme: '',
+  lastRentIncrease: '',
 };
 
 // "1,150.50" → 115050. Empty → null.
@@ -34,6 +35,7 @@ const fromServer = (t) => ({
   rentDueDay: String(t.rentDueDay),
   deposit: toPounds(t.depositPence),
   depositScheme: t.depositScheme ?? '',
+  lastRentIncrease: t.lastRentIncrease ?? '',
 });
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -300,6 +302,7 @@ function TenancyForm({ title, initial, knownIds, onSaved, onCancel }) {
       rentDueDay: Number(form.rentDueDay),
       depositPence: toPence(form.deposit),
       depositScheme: form.depositScheme || null,
+      lastRentIncrease: form.lastRentIncrease || null,
     };
     try {
       const { tenancy } = tenancyId ? await updateTenancy(tenancyId, body) : await createTenancy(body);
@@ -394,6 +397,10 @@ function TenancyForm({ title, initial, knownIds, onSaved, onCancel }) {
         <Field label="Deposit scheme (optional)" error={err('depositScheme')}>
           <input className={inputClass} placeholder="e.g. DPS, TDS, mydeposits"
             value={form.depositScheme} onChange={set('depositScheme')} />
+        </Field>
+        <Field label="Last rent increase (optional)" error={err('lastRentIncrease')}>
+          <input type="date" className={inputClass}
+            value={form.lastRentIncrease} onChange={set('lastRentIncrease')} />
         </Field>
       </fieldset>
 

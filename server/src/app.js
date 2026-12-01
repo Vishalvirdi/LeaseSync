@@ -10,6 +10,7 @@ import { authRouter } from './routes/auth.js';
 import { tenanciesRouter } from './routes/tenancies.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { calendarRouter } from './routes/calendar.js';
+import { checksRouter } from './routes/checks.js';
 import { documentsRouter } from './routes/documents.js';
 import { termsRouter } from './routes/terms.js';
 import { icsRouter } from './routes/ics.js';
@@ -71,6 +72,7 @@ export function createApp() {
   app.use('/api/tenancies', tenanciesRouter);
   app.use('/api/tenancies/:tenancyId/documents/:documentId', termsRouter);
   app.use('/api/tenancies/:tenancyId/documents', documentsRouter);
+  app.use('/api/tenancies/:tenancyId', checksRouter);
   app.use('/api/tenancies/:tenancyId', calendarRouter);
   app.use('/api/dashboard', dashboardRouter);
 
