@@ -8,6 +8,7 @@ import path from 'node:path';
 import { sameOriginJsonOnly } from './middleware/security.js';
 import { authRouter } from './routes/auth.js';
 import { tenanciesRouter } from './routes/tenancies.js';
+import { dashboardRouter } from './routes/dashboard.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const PgStore = connectPgSimple(session);
@@ -59,6 +60,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/tenancies', tenanciesRouter);
+  app.use('/api/dashboard', dashboardRouter);
 
   // Unknown /api routes get a JSON 404, never the React page.
   app.use('/api', (req, res) => {

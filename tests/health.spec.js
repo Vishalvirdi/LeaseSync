@@ -12,8 +12,8 @@ test('API: unknown /api route returns a JSON 404', async ({ request }) => {
   expect(await res.json()).toEqual({ error: 'Not found' });
 });
 
-test('UI: home page shows "API ok"', async ({ page }) => {
+test('UI: logged-out visitors to Home are sent to Log in', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'LeaseSync' })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('API ok');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
