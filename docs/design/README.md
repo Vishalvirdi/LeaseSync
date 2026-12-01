@@ -13,7 +13,7 @@ The mock-ups show the **look**. Where one contradicts the build plan, the law or
 | `01-sign-up.png` | Sign up / Log in | 2 | ✅ Built (`AuthForm.jsx`, `AuthLayout.jsx`) |
 | `02-home-dashboard.png` | Home | 4 (and 6–7 for the cards) | 🟡 Built with real data only (`Dashboard.jsx`) |
 | `04-calendar.png` | Calendar | 4 | ⬜ Next |
-| `05-documents.png` | Documents (upload, stored files, email forwarding) | 5 (upload), 9 (email forwarding) | ⬜ |
+| `05-documents.png` | Documents (upload, stored files, email forwarding) | 5 (upload), 9 (email forwarding) | ✅ Upload, list and page viewer built (`Documents.jsx`); email forwarding comes in Stage 9 |
 | `06-review-terms.png` | Review extracted terms | 6 | ⬜ |
 | `07-clause-checks*.png` | Clause checks and the move-out planner | 7 | ⬜ |
 | `08-ask.png` | Ask your agreement | 8 | ⬜ |

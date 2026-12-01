@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
-import { addKeyDate, createFeedLink, deleteKeyDate, getCalendar, listTenancies } from '../api.js';
+import { addKeyDate, createFeedLink, deleteKeyDate, getCalendar } from '../api.js';
+import { useTenancy } from '../tenancy.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { buttonClass, inputClass } from '../components/Field.jsx';
 import { ArrowRightIcon, CalendarIcon, CheckCircleIcon, ShieldIcon } from '../components/icons.jsx';
 import { ADDABLE_KINDS, FILTERS, KINDS, longDate, money, weekday } from '../keyDates.js';
@@ -37,18 +39,14 @@ export default function Calendar() {
   const [ym, setYm] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 }));
   const [view, setView] = useState('month'); // month | list
   const [filter, setFilter] = useState('all');
-  const [tenancy, setTenancy] = useState(undefined); // undefined = loading, null = none
+  const { tenancies, current } = useTenancy();
+  // undefined = still loading, null = no tenancy yet
+  const tenancy = tenancies === null ? undefined : current;
   const [data, setData] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | failed
 
   const grid = monthGrid(ym.y, ym.m);
   const monthPrefix = `${ym.y}-${String(ym.m + 1).padStart(2, '0')}`;
-
-  useEffect(() => {
-    listTenancies()
-      .then(({ tenancies }) => setTenancy(tenancies[0] ?? null))
-      .catch(() => setState('failed'));
-  }, []);
 
   const load = useCallback(() => {
     if (!tenancy) return;
@@ -367,12 +365,16 @@ function FeedLink({ tenancyId, hasLink }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  // Replacing a link breaks the old one, so ask first (in a dialog).
+  function onMakeLinkClick() {
+    if (hasLink || url) setConfirming(true);
+    else makeLink();
+  }
 
   async function makeLink() {
-    if (hasLink || url) {
-      const ok = window.confirm('Make a new link? Your old link will stop working straight away.');
-      if (!ok) return;
-    }
+    setConfirming(false);
     setBusy(true);
     setError(null);
     setCopied(false);
@@ -427,7 +429,7 @@ function FeedLink({ tenancyId, hasLink }) {
               : 'No link yet.'}
           </p>
         )}
-        <button onClick={makeLink} disabled={busy} className="text-sm font-semibold text-teal-700 hover:underline disabled:opacity-60">
+        <button onClick={onMakeLinkClick} disabled={busy} className="text-sm font-semibold text-teal-700 hover:underline disabled:opacity-60">
           {active ? 'Make a new link (old one stops working)' : 'Create my private link'}
         </button>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -441,6 +443,16 @@ function FeedLink({ tenancyId, hasLink }) {
           <span><strong className="text-slate-800">Apple Calendar</strong>: File → New Calendar Subscription → paste the link.</span></p>
         <p className="text-xs text-slate-500">Calendar apps can only reach the live site, not a copy running on your computer.</p>
       </div>
+
+      <ConfirmDialog
+        open={confirming}
+        tone="primary"
+        title="Make a new calendar link?"
+        message="Your old link will stop working straight away. Any calendar app using it will need the new link."
+        confirmLabel="Make new link"
+        onConfirm={makeLink}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

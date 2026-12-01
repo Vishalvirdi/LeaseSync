@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { listTenancies, logout } from '../api.js';
+import { useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { logout } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import { useTenancy } from '../tenancy.jsx';
 import {
   CalendarIcon, ChatIcon, FolderIcon, HomeIcon, HouseIcon, LogoutIcon,
   PencilIcon, PhoneIcon, ReviewIcon, ShieldIcon,
@@ -13,8 +14,8 @@ const SHELTER_HELPLINE = '0808 800 4444';
 const NAV = [
   { to: '/', label: 'Home', icon: HomeIcon, end: true },
   { to: '/calendar', label: 'Calendar', icon: CalendarIcon },
-  { to: '/tenancy', label: 'My tenancy', icon: PencilIcon },
-  { label: 'Documents', icon: FolderIcon, soon: true },
+  { to: '/tenancy', label: 'My tenancies', icon: PencilIcon },
+  { to: '/documents', label: 'Documents', icon: FolderIcon },
   { label: 'Review', icon: ReviewIcon, soon: true },
   { label: 'Clause checks', icon: ShieldIcon, soon: true },
   { label: 'Ask', icon: ChatIcon, soon: true },
@@ -32,16 +33,8 @@ const initials = (name, email) =>
 export default function AppShell() {
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const [tenancy, setTenancy] = useState(null);
+  const { tenancies, current: tenancy, setCurrentId } = useTenancy();
   const [logoutFailed, setLogoutFailed] = useState(false);
-
-  // Re-read on page change, so a just-saved tenancy shows in the bar.
-  useEffect(() => {
-    listTenancies()
-      .then(({ tenancies }) => setTenancy(tenancies[0] ?? null))
-      .catch(() => {});
-  }, [pathname]);
 
   async function onLogout() {
     setLogoutFailed(false);
@@ -65,22 +58,46 @@ export default function AppShell() {
           <img src="/leasesync-logo/leasesync-logo.svg" alt="LeaseSync" className="-ml-2 h-9 w-auto" />
         </Link>
 
-        <Link
-          to="/tenancy"
-          className="mx-4 mb-4 flex items-center gap-3 rounded-xl bg-teal-50 px-3 py-2.5 ring-1 ring-teal-100 hover:bg-teal-100/60"
-        >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-teal-700 ring-1 ring-teal-100">
-            <HouseIcon className="h-4 w-4" />
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-slate-900">
-              {tenancy?.nickname ?? 'No tenancy yet'}
+        {tenancies && tenancies.length > 1 ? (
+          // Several tenancies: choose which one Home, Calendar and Documents show.
+          <label className="relative mx-4 mb-4 flex items-center gap-3 rounded-xl bg-teal-50 px-3 py-2.5 ring-1 ring-teal-100 hover:bg-teal-100/60">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-teal-700 ring-1 ring-teal-100">
+              <HouseIcon className="h-4 w-4" />
             </span>
-            <span className="block truncate text-xs text-slate-500">
-              {tenancy ? tenancy.postcode : 'Add your tenancy'}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-slate-900">{tenancy?.nickname}</span>
+              <span className="block truncate text-xs text-slate-500">{tenancy?.postcode}</span>
             </span>
-          </span>
-        </Link>
+            <span aria-hidden="true" className="text-slate-500">▾</span>
+            <select
+              aria-label="Current tenancy"
+              value={tenancy?.id ?? ''}
+              onChange={(e) => setCurrentId(e.target.value)}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            >
+              {tenancies.map((t) => (
+                <option key={t.id} value={t.id}>{t.nickname} · {t.postcode}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <Link
+            to="/tenancy"
+            className="mx-4 mb-4 flex items-center gap-3 rounded-xl bg-teal-50 px-3 py-2.5 ring-1 ring-teal-100 hover:bg-teal-100/60"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-teal-700 ring-1 ring-teal-100">
+              <HouseIcon className="h-4 w-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-slate-900">
+                {tenancy?.nickname ?? 'No tenancy yet'}
+              </span>
+              <span className="block truncate text-xs text-slate-500">
+                {tenancy ? tenancy.postcode : 'Add your tenancy'}
+              </span>
+            </span>
+          </Link>
+        )}
 
         <nav className="flex-1 space-y-0.5 px-3" aria-label="Main">
           {NAV.map(({ to, label, icon: Icon, end, soon }) =>

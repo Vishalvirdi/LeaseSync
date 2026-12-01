@@ -78,6 +78,7 @@ model Tenancy {
   // the user once and never stored. "Regenerate" replaces this hash.
   icsTokenHash  String?       @unique
   keyDates      KeyDate[]
+  documents     Document[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -111,6 +112,43 @@ model KeyDate {
   createdAt DateTime      @default(now())
 
   @@index([tenancyId, date])
+}
+
+enum DocumentKind {
+  AGREEMENT
+  LETTER
+}
+
+enum DocumentStatus {
+  NEW // text read; waiting for AI term extraction (Stage 6)
+  DONE // terms extracted
+  FAILED // couldn't be processed
+}
+
+// An uploaded agreement or letter. The original file is NEVER stored: only
+// the text of each page, after personal details have been redacted.
+model Document {
+  id         String         @id @default(cuid())
+  tenancyId  String
+  tenancy    Tenancy        @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  kind       DocumentKind
+  status     DocumentStatus @default(NEW)
+  name       String // redacted original file name
+  pageCount  Int
+  receivedAt DateTime       @default(now())
+  pages      Page[]
+
+  @@index([tenancyId])
+}
+
+model Page {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  number     Int // 1-based
+  text       String // redacted
+
+  @@unique([documentId, number])
 }
 
 // Login sessions, used by connect-pg-simple. Defined here so Prisma

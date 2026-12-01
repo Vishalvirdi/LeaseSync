@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useTenancy } from '../tenancy.jsx';
 import { Link } from 'react-router';
 import { getDashboard } from '../api.js';
 import { buttonClass } from '../components/Field.jsx';
@@ -24,21 +25,31 @@ const rentRule = (t) =>
     : `On the ${ordinal(t.rentDueDay)} of each month`;
 
 export default function Dashboard() {
+  const { tenancies, current } = useTenancy();
   const [data, setData] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | failed
+  const currentId = current?.id;
 
-  function load() {
+  // Reload when the tenancy chosen in the sidebar changes. A newer request
+  // replaces an older one, so a slow reply can't show the wrong tenancy.
+  const load = useCallback(() => {
+    if (tenancies === null) return;
     setState('loading');
-    getDashboard()
+    let latest = true;
+    getDashboard(currentId)
       .then((d) => {
+        if (!latest) return;
         setData(d);
         setState('ready');
       })
-      .catch(() => setState('failed'));
-  }
-  useEffect(load, []);
+      .catch(() => latest && setState('failed'));
+    return () => {
+      latest = false;
+    };
+  }, [tenancies, currentId]);
+  useEffect(load, [load]);
 
-  if (state === 'loading') return <p className="text-slate-600">Loading…</p>;
+  if (state === 'loading' || !data) return <p className="text-slate-600">Loading…</p>;
   if (state === 'failed') {
     return (
       <div role="alert" className="space-y-3">

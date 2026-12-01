@@ -23,9 +23,11 @@ test('UI: register, add a tenancy, refresh, still logged in', async ({ page }) =
 
   await page.reload();
   await expect(page).toHaveURL(/\/tenancy$/); // not bounced to /login
-  await expect(page.getByLabel('Nickname')).toHaveValue('Flat 2');
-  await expect(page.getByLabel('Postcode')).toHaveValue('M1 1AE');
-  await expect(page.getByLabel('Rent (£)')).toHaveValue('1150.00');
+  // Saved tenancies show as tiles.
+  const tile = page.getByRole('article', { name: 'Flat 2' });
+  await expect(tile).toContainText('M1 1AE');
+  await expect(tile).toContainText('£1,150');
+  await expect(tile).toContainText('On the 1st of each month');
 });
 
 test('UI: a deposit that is not a number is rejected, not saved as empty', async ({ page }) => {
