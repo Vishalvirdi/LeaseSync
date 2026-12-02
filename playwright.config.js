@@ -12,6 +12,7 @@ process.env.TEST_DATABASE_URL ??=
 
 export default defineConfig({
   testDir: './tests',
+  testIgnore: 'live/**', // live-site smoke tests: playwright.live.config.js
   globalSetup: './tests/global-setup.js',
   fullyParallel: true,
   forbidOnly: !!process.env.CI, // a stray test.only fails CI
