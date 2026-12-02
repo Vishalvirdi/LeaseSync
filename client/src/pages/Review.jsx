@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
   confirmTerm, extractDocumentTerms, getDocument, getTerms, listDocuments, skipTerm,
 } from '../api.js';
+import AgreementPage from '../components/AgreementPage.jsx';
 import AiProgress from '../components/AiProgress.jsx';
 import PageLoader, { SWITCH_LOADER_MS, useMinimumLoading } from '../components/PageLoader.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
@@ -252,7 +253,7 @@ function ReviewDocument({ tenancy, documentId, agreements, minLoadingMs, onPick 
                 ))}
               </ul>
               <div className="lg:sticky lg:top-20 lg:self-start">
-                <PageViewer pages={pages} term={selected} />
+                <AgreementPage pages={pages} pageNumber={selected?.page} quote={selected?.quote} caption={selected && `Quote for: ${selected.label}`} />
               </div>
             </div>
           )}
@@ -437,34 +438,4 @@ function EditInput({ kind, value, onChange, label }) {
       );
     default: return <input {...common} maxLength={300} />;
   }
-}
-
-// The page the selected term came from, with its quote highlighted.
-function PageViewer({ pages, term }) {
-  const page = pages?.find((p) => p.number === term?.page);
-  const parts = useMemo(() => splitOnQuote(page?.text ?? '', term?.quote ?? ''), [page, term]);
-  if (!term || !page) return null;
-  return (
-    <section aria-label="Agreement page" className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70">
-      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-        <p className="font-semibold text-slate-900">Page {page.number} of {pages.length}</p>
-        <span className="text-xs text-slate-500">Quote for: {term.label}</span>
-      </div>
-      <p className="max-h-128 overflow-y-auto whitespace-pre-wrap px-5 py-4 font-serif text-[15px] leading-7 text-slate-800" data-testid="review-page">
-        {parts.before}
-        {parts.match && <mark className="rounded bg-teal-100 px-0.5 text-teal-950 ring-1 ring-teal-300">{parts.match}</mark>}
-        {parts.after}
-      </p>
-    </section>
-  );
-}
-
-// Finds the quote in the page text, ignoring case and spacing differences.
-function splitOnQuote(text, quote) {
-  const words = quote.trim().replace(/^["'“”‘’]+|["'“”‘’.,;:]+$/g, '').split(/\s+/).filter(Boolean);
-  if (!words.length) return { before: text, match: '', after: '' };
-  const pattern = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
-  const m = new RegExp(pattern, 'i').exec(text);
-  if (!m) return { before: text, match: '', after: '' };
-  return { before: text.slice(0, m.index), match: m[0], after: text.slice(m.index + m[0].length) };
 }

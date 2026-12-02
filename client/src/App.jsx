@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import Documents from './pages/Documents.jsx';
 import Review from './pages/Review.jsx';
 import Clauses from './pages/Clauses.jsx';
+import Ask from './pages/Ask.jsx';
 import MyTenancy from './pages/MyTenancy.jsx';
 
 export default function App() {
@@ -26,6 +27,7 @@ export default function App() {
             <Route path="/documents" element={<Documents />} />
             <Route path="/review" element={<Review />} />
             <Route path="/clauses" element={<Clauses />} />
+            <Route path="/ask" element={<Ask />} />
             <Route path="/tenancy" element={<MyTenancy />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

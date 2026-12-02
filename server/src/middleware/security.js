@@ -90,6 +90,21 @@ export const aiLimiter = rateLimit({
   message: { error: 'Too many AI requests. Try again in an hour.' },
 });
 
+// Ask: 20 questions per user per day (Stage 8; the free Gemini tier is
+// small). This one is NOT raised in tests: the 21st question must get 429.
+// Failed requests (bad input, AI busy) don't use up a question.
+export const ASK_LIMIT = 20;
+export const askKey = (req) => `ask|${req.userId ?? ipKeyGenerator(req.ip)}`;
+export const askLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: ASK_LIMIT,
+  skipFailedRequests: true,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: askKey,
+  message: { error: "You've asked 20 questions today, the daily limit. Try again tomorrow." },
+});
+
 // Register: 10 accounts per IP per hour (raised in tests, which make many).
 export const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,

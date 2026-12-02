@@ -19,7 +19,7 @@ const NAV = [
   { to: '/documents', label: 'Documents', icon: FolderIcon },
   { to: '/review', label: 'Review', icon: ReviewIcon },
   { to: '/clauses', label: 'Clause checks', icon: ShieldIcon },
-  { label: 'Ask', icon: ChatIcon, soon: true },
+  { to: '/ask', label: 'Ask', icon: ChatIcon },
 ];
 
 const LOADER_LABELS = {
