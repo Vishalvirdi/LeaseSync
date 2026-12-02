@@ -1,0 +1,7 @@
+{
+  "letterKind": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "letterDate": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "newRentPence": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "newRentFrom": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 },
+  "visitDate": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 }
+}

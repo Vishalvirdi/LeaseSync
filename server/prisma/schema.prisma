@@ -80,6 +80,9 @@ model Tenancy {
   // The last time the rent went up (optional). Used for "earliest next
   // increase"; if empty, the start date is used.
   lastRentIncrease DateTime?  @db.Date
+  // Stage 9: the private part of this tenancy's forwarding address
+  // (leasesync.in+<inboxToken>@gmail.com). "New address" replaces it.
+  inboxToken    String?       @unique
   keyDates      KeyDate[]
   documents     Document[]
   flags         Flag[]
@@ -101,6 +104,7 @@ enum KeyDateKind {
 enum KeyDateSource {
   MANUAL // typed in by the user
   RULE // worked out by server/src/rules (Stage 7)
+  LETTER // from a confirmed letter (Stage 9)
 }
 
 // A one-off date for a tenancy. Rent is NOT stored here: it repeats, so it's
@@ -127,7 +131,7 @@ model Flag {
   id          String   @id @default(cuid())
   tenancyId   String
   tenancy     Tenancy  @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
-  kind        String // FIXED_TERM | BREAK_CLAUSE | RENT_REVIEW
+  kind        String // FIXED_TERM | BREAK_CLAUSE | RENT_REVIEW | NOTICE_TOO_SHORT | TOO_SOON
   title       String
   explanation String
   quote       String
@@ -163,9 +167,14 @@ model Document {
   pageCount  Int
   receivedAt DateTime       @default(now())
   extractedAt DateTime? // when the AI last read its terms
+  // Stage 9: emailed letters. messageId stops the same email being saved
+  // twice; textDeletedAt is set when a letter's text is deleted (30 days).
+  messageId     String?
+  textDeletedAt DateTime?
   pages      Page[]
   terms      Term[]
 
+  @@unique([tenancyId, messageId])
   @@index([tenancyId])
 }
 

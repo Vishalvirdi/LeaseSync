@@ -5,7 +5,7 @@ import { validate } from '../lib/validate.js';
 import { loadTenancy } from '../middleware/loadTenancy.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { noticeToLeaveBy } from '../rules/notice.js';
-import { checkRentIncreaseLetter } from '../rules/rentIncrease.js';
+import { checkRentIncreaseLetter, LETTER_FLAG_KINDS } from '../rules/rentIncrease.js';
 import { daysBetween, todayInUK } from '../rules/rent.js';
 import { RULES_LABEL } from '../rules/sources.js';
 
@@ -25,18 +25,21 @@ checksRouter.get('/checks', async (req, res) => {
     prisma.keyDate.findMany({ where: { tenancyId: t.id, source: 'RULE' }, orderBy: { date: 'asc' } }),
     prisma.term.groupBy({
       by: ['status'],
-      where: { document: { tenancyId: t.id } },
+      where: { document: { tenancyId: t.id, kind: 'AGREEMENT' } },
       _count: { _all: true },
     }),
   ]);
   const count = (s) => termCounts.find((c) => c.status === s)?._count._all ?? 0;
+  const flagJson = (f) => ({
+    id: f.id, kind: f.kind, title: f.title, explanation: f.explanation,
+    quote: f.quote, page: f.page, documentId: f.documentId,
+    source: { name: f.sourceName, url: f.sourceUrl },
+  });
+  const isLetterFlag = (f) => LETTER_FLAG_KINDS.includes(f.kind);
   res.json({
     rules: RULES_LABEL,
-    flags: flags.map((f) => ({
-      id: f.id, kind: f.kind, title: f.title, explanation: f.explanation,
-      quote: f.quote, page: f.page, documentId: f.documentId,
-      source: { name: f.sourceName, url: f.sourceUrl },
-    })),
+    flags: flags.filter((f) => !isLetterFlag(f)).map(flagJson), // clauses in the agreement
+    letterFlags: flags.filter(isLetterFlag).map(flagJson), // rent increase letters (Stage 9)
     ruleDates: ruleDates.map((k) => ({
       id: k.id, kind: k.kind, date: iso(k.date), title: k.title, note: k.note, sourceUrl: k.sourceUrl,
     })),

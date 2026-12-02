@@ -60,6 +60,8 @@ const documentJson = (d) => ({
   name: d.name,
   pageCount: d.pageCount,
   receivedAt: d.receivedAt.toISOString(),
+  fromEmail: d.messageId != null, // forwarded by email (Stage 9)
+  textDeleted: d.textDeletedAt != null, // letter text deleted after 30 days
 });
 
 // ---- Upload: up to 10 PDFs (each its own document), or up to 20 photos ----

@@ -60,9 +60,45 @@ Each time the server starts, it runs `prisma migrate deploy` (it only adds new m
    The first request after 15 idle minutes takes about a minute while the free service wakes up.
 4. Register on the live site with a made-up email. That proves the database, migrations and sessions all work.
 
+## 5. Stage 9: forwarded letters and the hourly tick
+
+**Gmail (once):** use a separate, personal Gmail just for LeaseSync (e.g. `leasesync.in@gmail.com`).
+
+1. Turn on **2-Step Verification** (Google Account → Security).
+2. Create an **app password** (Google Account → Security → App passwords). Copy the 16 characters.
+3. In Gmail: **Settings → See all settings → Forwarding and POP/IMAP → Enable IMAP → Save**.
+
+**Render → Environment:**
+
+| Key | Value |
+|---|---|
+| `INBOX_ADDRESS` | the Gmail address, e.g. `leasesync.in@gmail.com` |
+| `IMAP_USER` | the same address |
+| `IMAP_PASSWORD` | the app password (not your Google password) |
+| `CRON_SECRET` | a new long random string (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
+
+**GitHub → Settings → Secrets and variables → Actions:**
+
+| Secret | Value |
+|---|---|
+| `APP_URL` | `https://<your-service>.onrender.com` (no slash at the end) |
+| `CRON_SECRET` | the same value as on Render |
+
+**Check it ("done when"):**
+
+1. On the live site, open **Documents** and copy your forwarding address (`…+xxxxxxxxxx@gmail.com`).
+2. From any email account, send yourself a **made-up** rent increase email, then forward it to that address.
+3. In GitHub, go to **Actions → Tick → Run workflow**. The log ends with counts like `"created":1`.
+4. Open **Review** on the live site: the email is there as a letter, read by AI.
+
+The tick then runs every hour by itself. GitHub pauses scheduled workflows in repos with no activity for 60 days; a push or a manual run starts them again.
+
 ## If something fails
 
 - **CI `npm audit` fails:** a dependency has a known high-severity hole. Run `npm audit` locally, then update the package.
 - **Render logs show `P1001` (can't reach the database):** check that `DATABASE_URL` and `DIRECT_URL` are set and end in `?sslmode=require`.
 - **Render logs show `SESSION_SECRET is not set`:** add it under Environment.
 - **The deploy job fails with "Secret RENDER_DEPLOY_HOOK_URL is not set":** do step 3.1.
+- **The Tick run fails with 401:** `CRON_SECRET` differs between GitHub and Render (or is under 16 characters).
+- **The tick says `"inbox":{"error":true}`:** check `IMAP_USER`, `IMAP_PASSWORD` (an app password) and that IMAP is on in Gmail.
+- **An email doesn't appear:** it must be sent to the full `+token` address from Documents. An old address stops working after "New address".

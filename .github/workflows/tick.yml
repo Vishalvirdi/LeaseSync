@@ -1,0 +1,41 @@
+# The hourly tick (Stage 9): wakes the live app and calls POST /api/cron/tick,
+# which reads forwarded emails, finishes waiting AI work and deletes expired
+# letter text. Also runs from the "Run workflow" button in the Actions tab.
+#
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   APP_URL      e.g. https://leasesync.onrender.com
+#   CRON_SECRET  the same value as CRON_SECRET on Render
+name: Tick
+
+on:
+  schedule:
+    - cron: '7 * * * *' # every hour, at 7 minutes past (less busy than :00)
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Call the tick
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::Set the APP_URL and CRON_SECRET secrets (see docs/DEPLOY.md)."
+            exit 1
+          fi
+          # The free plan may be asleep: wait up to ~3 minutes for it to wake.
+          curl --silent --output /dev/null --retry 6 --retry-delay 20 --retry-all-errors --max-time 60 "$APP_URL/api/health"
+          # Only the counts come back (no email or letter content).
+          curl --fail-with-body --silent --show-error --max-time 300 -X POST \
+            -H "X-Tick-Secret: $CRON_SECRET" -H "Content-Type: application/json" -d '{}' \
+            "$APP_URL/api/cron/tick"
+          echo

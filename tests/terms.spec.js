@@ -110,9 +110,11 @@ test('API: busy AI keeps the document NEW for a retry; a broken answer marks it 
   expect((await (await broken.api.get(`${broken.base}/terms`)).json()).document.status).toBe('FAILED');
 });
 
-test("API: letters aren't read yet; another household gets 404 everywhere", async () => {
+test('API: a letter is read as a letter (not as agreement terms); another household gets 404 everywhere', async () => {
   const letter = await setup('extract-good', 'LETTER');
-  expect((await letter.api.post(`${letter.base}/extract`, { data: {} })).status()).toBe(400);
+  const read = await letter.api.post(`${letter.base}/extract`, { data: {} });
+  expect(read.status()).toBe(200);
+  expect((await read.json()).terms).toEqual([]); // the agreement's fixture marker means nothing to a letter
 
   const alice = await setup('extract-good');
   const terms = (await (await alice.api.post(`${alice.base}/extract`, { data: {} })).json()).terms;
@@ -158,7 +160,7 @@ test('UI: switching agreement in Review shows that agreement\'s terms', async ({
   }
 
   await page.goto('/review');
-  const picker = page.getByRole('combobox', { name: 'Agreement' });
+  const picker = page.getByRole('combobox', { name: 'Document' });
   await picker.selectOption({ label: 'good.pdf (4 pages)' });
   await expect(page.getByTestId('progress')).toHaveText('0 of 15 terms confirmed');
   await picker.selectOption({ label: 'partial.pdf (4 pages)' });

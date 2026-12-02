@@ -63,3 +63,7 @@ export function checkRentIncreaseLetter({ letterDate, newRentFrom, lastIncrease 
     rules: RULES_LABEL,
   };
 }
+
+// Flag kinds a rent increase LETTER can raise (Stage 9). Every other Flag
+// kind is a clause in the agreement that may no longer apply.
+export const LETTER_FLAG_KINDS = ['NOTICE_TOO_SHORT', 'TOO_SOON'];

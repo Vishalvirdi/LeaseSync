@@ -14,6 +14,9 @@ import { checksRouter } from './routes/checks.js';
 import { documentsRouter } from './routes/documents.js';
 import { termsRouter } from './routes/terms.js';
 import { askRouter } from './routes/ask.js';
+import { inboxRouter } from './routes/inbox.js';
+import { cronRouter } from './routes/cron.js';
+import { testInboundRouter } from './routes/testInbound.js';
 import { icsRouter } from './routes/ics.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -48,6 +51,10 @@ export function createApp() {
   // the URL is the key (see routes/ics.js).
   app.use('/ics', icsRouter);
 
+  // The hourly tick (Stage 9): called by GitHub Actions with a secret header,
+  // so it comes before the browser-only Origin check and sessions.
+  app.use('/api/cron', cronRouter);
+
   app.use('/api', sameOriginJsonOnly);
   app.use(
     '/api',
@@ -74,9 +81,12 @@ export function createApp() {
   app.use('/api/tenancies/:tenancyId/documents/:documentId', termsRouter);
   app.use('/api/tenancies/:tenancyId/documents', documentsRouter);
   app.use('/api/tenancies/:tenancyId/ask', askRouter);
+  app.use('/api/tenancies/:tenancyId/inbox', inboxRouter);
   app.use('/api/tenancies/:tenancyId', checksRouter);
   app.use('/api/tenancies/:tenancyId', calendarRouter);
   app.use('/api/dashboard', dashboardRouter);
+  // Tests only: pretend an email arrived (Stage 9). Never in production.
+  if (process.env.NODE_ENV === 'test') app.use('/api/test', testInboundRouter);
 
   // Unknown /api routes get a JSON 404, never the React page.
   app.use('/api', (req, res) => {

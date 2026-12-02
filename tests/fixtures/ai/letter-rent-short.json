@@ -1,0 +1,7 @@
+{
+  "letterKind": { "found": true, "value": "RENT_INCREASE", "quote": "Notice of rent increase for Flat 2.", "page": 1, "confidence": 0.97 },
+  "letterDate": { "found": true, "value": "2027-07-01", "quote": "This letter is dated 1 July 2027.", "page": 1, "confidence": 0.95 },
+  "newRentPence": { "found": true, "value": 125000, "quote": "Your rent will increase to 1,250 pounds per month from 19 August 2027.", "page": 1, "confidence": 0.94 },
+  "newRentFrom": { "found": true, "value": "2027-08-19", "quote": "Your rent will increase to 1,250 pounds per month from 19 August 2027.", "page": 1, "confidence": 0.93 },
+  "visitDate": { "found": false, "value": null, "quote": "", "page": 0, "confidence": 0 }
+}

@@ -27,7 +27,20 @@ export const TERMS = [
   { key: 'rentReview', label: 'Mentions a rent review clause', kind: 'yesno', value: z.boolean() },
 ];
 
-export const TERM_BY_KEY = Object.fromEntries(TERMS.map((t) => [t.key, t]));
+// What we read from a landlord or agent letter (Stage 9). Confirming these
+// never changes the tenancy itself: a confirmed rent increase is checked
+// against the rules, and confirmed dates go on the calendar.
+export const LETTER_KINDS = ['RENT_INCREASE', 'INSPECTION', 'GAS_SAFETY', 'REPAIR', 'OTHER'];
+export const LETTER_TERMS = [
+  { key: 'letterKind', label: 'What the letter is about', kind: 'letterKind', value: z.enum(LETTER_KINDS) },
+  { key: 'letterDate', label: 'Date of the letter', kind: 'date', value: z.iso.date() },
+  { key: 'newRentPence', label: 'New rent', kind: 'money', value: money },
+  { key: 'newRentFrom', label: 'New rent starts', kind: 'date', value: z.iso.date() },
+  { key: 'visitDate', label: 'Visit or appointment date', kind: 'date', value: z.iso.date() },
+];
+
+export const TERM_BY_KEY = Object.fromEntries([...TERMS, ...LETTER_TERMS].map((t) => [t.key, t]));
+export const termsFor = (documentKind) => (documentKind === 'LETTER' ? LETTER_TERMS : TERMS);
 export const LOW_CONFIDENCE = 0.7;
 
 // What the AI returns for each term. "found: false" means "not in this
@@ -43,8 +56,11 @@ const answer = (value) =>
 
 // Loose on purpose (any number/string/boolean per kind): a value that's out of
 // range is dropped for that one term, instead of failing the whole answer.
-const looseValue = { money: z.number(), choice: z.string(), day: z.number(), date: z.string(), text: z.string(), yesno: z.boolean() };
+const looseValue = {
+  money: z.number(), choice: z.string(), day: z.number(), date: z.string(), text: z.string(),
+  yesno: z.boolean(), letterKind: z.string(),
+};
+const schemaFor = (terms) => z.object(Object.fromEntries(terms.map((t) => [t.key, answer(looseValue[t.kind])])));
 
-export const ExtractionSchema = z.object(
-  Object.fromEntries(TERMS.map((t) => [t.key, answer(looseValue[t.kind])]))
-);
+export const ExtractionSchema = schemaFor(TERMS);
+export const LetterSchema = schemaFor(LETTER_TERMS);
