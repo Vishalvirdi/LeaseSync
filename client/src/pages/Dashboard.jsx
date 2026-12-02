@@ -189,6 +189,23 @@ export default function Dashboard() {
 
         {/* ---- Right column: what's next ---- */}
         <aside className="space-y-4">
+          {data.letterWarnings?.length > 0 && (
+            <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-amber-200" data-testid="letter-warning-card">
+              <div className="h-1 bg-amber-500" />
+              <div className="space-y-3 p-5">
+                <p className="flex items-center gap-2 font-semibold text-slate-900">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-100 font-bold text-amber-700" aria-hidden="true">!</span>
+                  {data.letterWarnings.length === 1
+                    ? 'A rent increase letter may not follow the rules'
+                    : `${data.letterWarnings.length} rent increase letters may not follow the rules`}
+                </p>
+                <p className="text-sm text-slate-600">Check it before you pay a new amount.</p>
+                <Link to={`/review?doc=${data.letterWarnings[0].documentId}`} className={`${buttonClass} inline-flex w-full items-center justify-center gap-2`}>
+                  Open the letter <ArrowRightIcon className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          )}
           {data.flagsCount > 0 ? (
             <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-amber-200" data-testid="flags-card">
               <div className="h-1 bg-amber-500" />
@@ -225,7 +242,6 @@ export default function Dashboard() {
               </p>
               <ul className="space-y-2.5 text-sm text-slate-600">
                 {[
-                  ['Forward landlord emails', 'Letters read and checked, like rent increase notices.'],
                   ['Email reminders', 'A reminder 7 days and 1 day before each date.'],
                 ].map(([title, text]) => (
                   <li key={title} className="flex gap-2.5">

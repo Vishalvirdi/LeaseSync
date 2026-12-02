@@ -131,6 +131,26 @@ export default function Clauses() {
         ))}
       </section>
 
+      {/* ---- Letters that may not follow the rules (Stage 9) ---- */}
+      {data.letterFlags.length > 0 && (
+        <section className="space-y-3" aria-labelledby="letter-flags-heading">
+          <h2 id="letter-flags-heading" className="text-lg font-semibold text-slate-900">Letters that may not follow the rules</h2>
+          {data.letterFlags.map((f) => (
+            <article key={f.id} aria-label={f.title} className="rounded-2xl bg-white px-5 py-4 shadow-sm ring-1 ring-amber-200">
+              <h3 className="font-semibold text-slate-900">{f.title}</h3>
+              <blockquote className="mt-2 border-l-2 border-amber-300 pl-3 font-serif text-sm italic text-slate-700">“{f.quote}”</blockquote>
+              <p className="mt-2 text-sm text-slate-700">{f.explanation}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+                <Link to={`/review?doc=${f.documentId}`} className="font-semibold text-teal-700 hover:underline">Open the letter →</Link>
+                <a href={f.source.url} target="_blank" rel="noreferrer" className="font-semibold text-teal-700 hover:underline">
+                  Read Shelter's guidance →
+                </a>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+
       {/* ---- Dates worked out by the rules ---- */}
       <section className="space-y-3" aria-labelledby="dates-heading">
         <h2 id="dates-heading" className="text-lg font-semibold text-slate-900">Key dates worked out for you</h2>

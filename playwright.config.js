@@ -4,6 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // connected to a separate test database that is wiped before each run.
 const PORT = 3100;
 export const BASE_URL = `http://localhost:${PORT}`;
+export const TICK_SECRET = 'test-only-tick-secret-0123456789';
 
 // Local default is the Docker Postgres from docker-compose.yml.
 // CI sets TEST_DATABASE_URL to its own database.
@@ -39,6 +40,12 @@ export default defineConfig({
       VITE_SWITCH_LOADER_MS: '0',
       DATABASE_URL: process.env.TEST_DATABASE_URL,
       SESSION_SECRET: 'test-only-session-secret-not-used-anywhere-real',
+      // Stage 9: forwarded letters and the tick. The inbox is never read in
+      // tests (IMAP empty); emails arrive through POST /api/test/inbound.
+      INBOX_ADDRESS: 'leasesync.in@gmail.com',
+      IMAP_USER: '',
+      IMAP_PASSWORD: '',
+      CRON_SECRET: TICK_SECRET,
     },
     // Always start a fresh server, so the in-memory rate limits start at zero.
     reuseExistingServer: false,

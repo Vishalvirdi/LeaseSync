@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { AiBusyError, AiError, extractTerms } from '../ai/gemini.js';
-import { LOW_CONFIDENCE, TERMS, TERM_BY_KEY } from '../ai/terms.js';
-import { quoteIsOnPage } from '../lib/quotes.js';
+import { AiBusyError, AiError } from '../ai/gemini.js';
+import { LETTER_TERMS, LOW_CONFIDENCE, TERMS, TERM_BY_KEY } from '../ai/terms.js';
+import { readDocument } from '../lib/readDocument.js';
 import { recalculateRules } from '../lib/recalculate.js';
 import { validate } from '../lib/validate.js';
 import { loadTenancy } from '../middleware/loadTenancy.js';
@@ -44,18 +44,26 @@ const termJson = (t) => {
     fillsTenancy: Boolean(def?.tenancyField),
   };
 };
-const orderOf = Object.fromEntries(TERMS.map((t, i) => [t.key, i]));
+const orderOf = Object.fromEntries([...TERMS, ...LETTER_TERMS].map((t, i) => [t.key, i]));
 const sortTerms = (terms) => [...terms].sort((a, b) => orderOf[a.key] - orderOf[b.key]);
 
 async function documentWithTerms(documentId) {
   const doc = await prisma.document.findUnique({ where: { id: documentId }, include: { terms: true } });
+  const flags = await prisma.flag.findMany({ where: { documentId }, orderBy: { createdAt: 'asc' } });
   const terms = sortTerms(doc.terms).map(termJson);
   return {
     document: {
       id: doc.id, kind: doc.kind, status: doc.status, name: doc.name, pageCount: doc.pageCount,
+      fromEmail: doc.messageId !== null,
       extractedAt: doc.extractedAt?.toISOString() ?? null,
+      textDeletedAt: doc.textDeletedAt?.toISOString() ?? null,
     },
     terms,
+    // Letters: rule checks on the confirmed details (e.g. rent increase notice).
+    flags: flags.map((f) => ({
+      kind: f.kind, title: f.title, explanation: f.explanation, quote: f.quote, page: f.page,
+      source: { name: f.sourceName, url: f.sourceUrl },
+    })),
     progress: {
       total: terms.length,
       confirmed: terms.filter((t) => t.status === 'CONFIRMED').length,
@@ -70,65 +78,24 @@ termsRouter.get('/terms', async (req, res) => {
 });
 
 // ---- Read the terms with AI (again) ----
-// Only terms whose quote is really on the page they name are kept, and only
-// values that fit their type. Reading again replaces the earlier terms.
+// Agreements (Stage 6) and letters (Stage 9). Reading again replaces the
+// earlier terms; see lib/readDocument.js.
 termsRouter.post('/extract', aiLimiter, async (req, res) => {
-  const doc = req.document;
-  if (doc.kind !== 'AGREEMENT') {
-    return res.status(400).json({ error: 'Only tenancy agreements are read for terms. Letters come in a later update.' });
-  }
-  const pages = await prisma.page.findMany({
-    where: { documentId: doc.id },
-    orderBy: { number: 'asc' },
-    select: { number: true, text: true },
-  });
-
-  let answer;
+  let result;
   try {
-    answer = await extractTerms({ pages });
+    result = await readDocument(req.document);
   } catch (err) {
     if (err instanceof AiBusyError) {
-      // Keep it NEW so it can be tried again.
+      // Still NEW, so the hourly tick (or the user) can try again.
       return res.status(503).json({
-        error: "Google's AI is very busy right now. Your document is saved; try reading it again in a minute.",
+        error: "Google's AI is very busy right now. Your document is saved; we'll finish reading it shortly, or try again in a minute.",
         retry: true,
       });
     }
-    if (err instanceof AiError) {
-      await prisma.document.update({ where: { id: doc.id }, data: { status: 'FAILED' } });
-      return res.status(502).json({ error: err.message });
-    }
+    if (err instanceof AiError) return res.status(502).json({ error: err.message });
     throw err;
   }
-
-  const kept = [];
-  let dropped = 0;
-  for (const def of TERMS) {
-    const a = answer[def.key];
-    if (!a.found || a.value === null) continue;
-    const value = def.value.safeParse(a.value);
-    const page = pages.find((p) => p.number === a.page);
-    if (!value.success || !page || !quoteIsOnPage(a.quote, page.text)) {
-      dropped += 1; // a made-up quote, wrong page, or impossible value
-      continue;
-    }
-    kept.push({
-      documentId: doc.id,
-      key: def.key,
-      value: value.data,
-      quote: a.quote.trim().slice(0, 800),
-      page: a.page,
-      confidence: a.confidence,
-    });
-  }
-
-  await prisma.$transaction([
-    prisma.term.deleteMany({ where: { documentId: doc.id } }),
-    prisma.term.createMany({ data: kept }),
-    prisma.document.update({ where: { id: doc.id }, data: { status: 'DONE', extractedAt: new Date() } }),
-  ]);
-  await recalculateRules(req.tenancy.id); // earlier confirmations are gone
-  res.json({ ...(await documentWithTerms(doc.id)), dropped });
+  res.json({ ...(await documentWithTerms(req.document.id)), dropped: result.dropped });
 });
 
 const termParam = z.object({ documentId: z.string(), termId: z.string().min(1).max(40), tenancyId: z.string() });

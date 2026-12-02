@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { deleteDocument, extractDocumentTerms, getDocument, listDocuments, uploadDocument } from '../api.js';
+import {
+  deleteDocument, extractDocumentTerms, getDocument, getInbox, listDocuments, newInboxAddress, uploadDocument,
+} from '../api.js';
 import { useTenancy } from '../tenancy.jsx';
 import AiProgress from '../components/AiProgress.jsx';
 import PageLoader from '../components/PageLoader.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { buttonClass, inputClass } from '../components/Field.jsx';
-import { ArrowRightIcon, FileIcon, LockIcon, UploadIcon } from '../components/icons.jsx';
+import { ArrowRightIcon, ChatIcon, FileIcon, LockIcon, UploadIcon } from '../components/icons.jsx';
 import { longDate } from '../keyDates.js';
 
 const SHELTER = 'https://england.shelter.org.uk/housing_advice';
@@ -14,13 +16,15 @@ const CITIZENS_ADVICE = 'https://www.citizensadvice.org.uk/housing/';
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 20; // server: up to 10 PDFs, or up to 20 photos
 
-const STEPS_LETTER = ['Uploading your files', 'Reading each page', 'Removing personal details'];
-const STEPS_AGREEMENT = [...STEPS_LETTER, 'Asking AI for the key terms', 'Checking every quote against its page'];
+const STEPS_READ = [
+  'Uploading your files', 'Reading each page', 'Removing personal details',
+  'Asking AI for the key details', 'Checking every quote against its page',
+];
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const STATUS = {
   NEW: { label: 'Text read', tone: 'bg-slate-100 text-slate-700 ring-slate-200' },
-  DONE: { label: 'Terms read', tone: 'bg-teal-50 text-teal-800 ring-teal-100' },
+  DONE: { label: 'Read by AI', tone: 'bg-teal-50 text-teal-800 ring-teal-100' },
   FAILED: { label: "AI couldn't read it", tone: 'bg-red-50 text-red-700 ring-red-100' },
 };
 const KIND = { AGREEMENT: 'Agreement', LETTER: 'Letter' };
@@ -72,9 +76,9 @@ export default function Documents() {
   }
 
   // ---- Progress card: upload, then the AI reads each agreement ----
-  function onUploadStart(kind) {
+  function onUploadStart() {
     setProgress({
-      steps: kind === 'AGREEMENT' ? STEPS_AGREEMENT : STEPS_LETTER,
+      steps: STEPS_READ,
       current: 0,
       startedAt: Date.now(),
       state: 'working',
@@ -94,17 +98,11 @@ export default function Documents() {
     await pause(350);
     step(2);
     await pause(350);
-    const agreementsUp = uploaded.filter((d) => d.kind === 'AGREEMENT');
-    if (agreementsUp.length === 0) {
-      const pages = uploaded.reduce((n, d) => n + d.pageCount, 0);
-      setProgress((p) => p && { ...p, state: 'done', message: `${pages} pages read and saved.` });
-      return;
-    }
-    await readAgreements(agreementsUp);
+    await readAgreements(uploaded); // agreements and letters alike (Stage 9)
   }
 
   async function readAgreements(docsToRead) {
-    setProgress((p) => ({ ...(p ?? { steps: STEPS_AGREEMENT, startedAt: Date.now() }), current: 3, state: 'working', message: null, action: null }));
+    setProgress((p) => ({ ...(p ?? { steps: STEPS_READ, startedAt: Date.now() }), current: 3, state: 'working', message: null, action: null }));
     setReading(new Set(docsToRead.map((d) => d.id)));
     let found = 0;
     const failed = [];
@@ -138,7 +136,9 @@ export default function Documents() {
     setProgress((p) => ({
       ...p,
       state: 'done',
-      message: `${found} key terms are ready to review.`,
+      message: docsToRead.every((d) => d.kind === 'LETTER')
+        ? `${found} details from your letter are ready to review.`
+        : `${found} key terms are ready to review.`,
       reviewId: docsToRead[0].id,
     }));
   }
@@ -189,6 +189,8 @@ export default function Documents() {
         <UploadCard tenancyId={tenancy.id} onStart={onUploadStart} onFailed={onUploadFailed} onUploaded={onUploaded} />
       )}
 
+      {tenancy && <ForwardCard key={tenancy.id} tenancyId={tenancy.id} />}
+
       {progress && (
         <AiProgress
           title="Reading your documents"
@@ -200,7 +202,7 @@ export default function Documents() {
           action={
             progress.state === 'done' && progress.reviewId ? (
               <Link to={`/review?doc=${progress.reviewId}`} className={`${buttonClass} inline-flex items-center gap-2`}>
-                Review terms <ArrowRightIcon className="h-4 w-4" />
+                Review <ArrowRightIcon className="h-4 w-4" />
               </Link>
             ) : progress.state === 'error' && progress.retry ? (
               <button onClick={() => readAgreements(progress.retry)} className={buttonClass}>Try again</button>
@@ -259,20 +261,21 @@ export default function Documents() {
                     {d.name}
                   </button>
                   <p className="text-xs text-slate-500">
-                    {KIND[d.kind]} · {d.pageCount} {d.pageCount === 1 ? 'page' : 'pages'} · {longDate(d.receivedAt.slice(0, 10))}
+                    {KIND[d.kind]}{d.fromEmail ? ' (emailed)' : ''} · {d.pageCount} {d.pageCount === 1 ? 'page' : 'pages'} · {longDate(d.receivedAt.slice(0, 10))}
+                    {d.textDeleted ? ' · text deleted after 30 days' : ''}
                   </p>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${STATUS[d.status].tone}`}>
-                  {reading.has(d.id) ? 'Reading terms…' : d.kind === 'LETTER' && d.status === 'NEW' ? 'Text read' : STATUS[d.status].label}
+                  {reading.has(d.id) ? 'Reading…' : STATUS[d.status].label}
                 </span>
-                {d.kind === 'AGREEMENT' && (
-                  <Link to={`/review?doc=${d.id}`} className="text-sm font-semibold text-teal-700 hover:underline">
-                    Review terms
-                  </Link>
+                <Link to={`/review?doc=${d.id}`} className="text-sm font-semibold text-teal-700 hover:underline">
+                  {d.kind === 'LETTER' ? 'Review letter' : 'Review terms'}
+                </Link>
+                {!d.textDeleted && (
+                  <button onClick={() => setOpenId(openId === d.id ? null : d.id)} className="text-sm font-semibold text-teal-700 hover:underline">
+                    {openId === d.id ? 'Close' : 'View pages'}
+                  </button>
                 )}
-                <button onClick={() => setOpenId(openId === d.id ? null : d.id)} className="text-sm font-semibold text-teal-700 hover:underline">
-                  {openId === d.id ? 'Close' : 'View pages'}
-                </button>
                 <button onClick={() => askDelete(d)} aria-label={`Delete ${d.name}`} className="text-sm text-slate-500 hover:text-red-700">
                   Delete
                 </button>
@@ -304,9 +307,10 @@ export default function Documents() {
       />
 
       <p className="text-xs text-slate-500">
-        After an agreement is uploaded, AI reads its key terms (rent, deposit, notice, repairs) from the cleaned text.
-        Check them on the <Link to="/review" className="font-medium text-teal-700 underline">Review</Link> page before they're used.
-        Letters are read in a later update.
+        After a document is uploaded or emailed in, AI reads its key details (rent, deposit, notice, repairs; or a
+        letter's dates and new rent) from the cleaned text. Check them on the{' '}
+        <Link to="/review" className="font-medium text-teal-700 underline">Review</Link> page before they're used.
+        Emailed letters are read within the hour, and their text is deleted after 30 days.
       </p>
 
       <p className="rounded-2xl bg-white/70 px-5 py-4 text-center text-xs text-slate-500 ring-1 ring-slate-200/70">
@@ -531,4 +535,85 @@ function highlight(text) {
 
 function Mark({ children }) {
   return <mark className="rounded bg-amber-100 px-1 font-sans text-xs font-semibold text-amber-900">{children}</mark>;
+}
+
+// Stage 9: the private address to forward landlord or agent emails to.
+function ForwardCard({ tenancyId }) {
+  const [inbox, setInbox] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [askNew, setAskNew] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let latest = true;
+    getInbox(tenancyId).then((r) => latest && setInbox(r)).catch(() => latest && setFailed(true));
+    return () => { latest = false; };
+  }, [tenancyId]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(inbox.address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  async function replace() {
+    setBusy(true);
+    setError(null);
+    try {
+      setInbox(await newInboxAddress(tenancyId));
+      setAskNew(false);
+    } catch (err) {
+      setError(err.message || "Couldn't change it. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (failed || !inbox) return null;
+  return (
+    <section aria-label="Forward letters" className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70">
+      <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+        <ChatIcon className="h-5 w-5 text-teal-700" /> Forward landlord and agent emails
+      </h2>
+      {inbox.enabled ? (
+        <>
+          <p className="mt-1 text-sm text-slate-600">
+            Forward rent increase notices, inspection or gas safety visits and repair emails to your private address.
+            We read them within the hour and add them to Review. PDF attachments are read too.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <code data-testid="inbox-address" className="min-w-0 break-all rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-200">
+              {inbox.address}
+            </code>
+            <button onClick={copy} className={buttonClass}>{copied ? 'Copied' : 'Copy address'}</button>
+            <button onClick={() => setAskNew(true)} className="text-sm text-slate-500 hover:text-slate-900">New address</button>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Keep it private: anything sent to it is added to this tenancy. Only forward made-up letters while LeaseSync is being tested.
+          </p>
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-slate-600">
+          Email forwarding isn't set up on this server yet. You can still upload letters as PDFs above.
+        </p>
+      )}
+      <ConfirmDialog
+        open={askNew}
+        tone="primary"
+        title="Get a new forwarding address?"
+        message="Emails sent to your current address will be ignored from now on. Letters already received stay."
+        confirmLabel="New address"
+        busy={busy}
+        error={error}
+        onConfirm={replace}
+        onCancel={() => setAskNew(false)}
+      />
+    </section>
+  );
 }

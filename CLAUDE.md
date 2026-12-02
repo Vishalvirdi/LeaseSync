@@ -117,6 +117,33 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
     - `askLimiter` (middleware/security.js): 20 per user per day, **also in tests**, and failed requests don't count. Validation runs before the limiter.
     - Client: `pages/Ask.jsx` (chat held in memory only, suggestions, "N of 20 questions left today", quote buttons that open the page). `components/AgreementPage.jsx` is the page-with-highlight viewer, now shared with Review.
     - Tests: `tests/ask.spec.js`; fixtures `ask-good`, `ask-invented`, `ask-mixed`, `ask-none`.
+  - **Stage 9, forwarded letters and the hourly tick (branch `stage_9`).** New libraries, approved by the user: `imapflow` and `mailparser`.
+    - Each **tenancy** (not household, because a household can have several) has `inboxToken`. The address is `INBOX_ADDRESS` with `+token` added (`lib/email.js` `inboxAddress`). `GET /api/tenancies/:t/inbox` creates it on first use, and `POST …/inbox/new` replaces it.
+    - `lib/email.js` `ingestEmail(raw)`:
+      - Uses mailparser and finds the token in To, Cc, Delivered-To or X-Original-To. An unknown token is skipped.
+      - Unique `(tenancyId, messageId)`, so the same email twice gives one document.
+      - Page 1 is the email text, then up to 3 PDF attachments (20 pages each, 30 pages in total). Everything is redacted with the household members' names.
+      - It's saved as a LETTER with status NEW. Nothing about the sender is stored.
+    - `lib/inbox.js` `readInbox()`: uses imapflow (Gmail, using `IMAP_USER` and `IMAP_PASSWORD`, an app password). It's skipped if those aren't set, handles up to 25 unseen emails per tick, and marks them seen. Only counts are logged.
+    - `ai/gemini.js` `readLetter({ pages })` reads `LETTER_TERMS` (`ai/terms.js`): `letterKind` (RENT_INCREASE, INSPECTION, GAS_SAFETY, REPAIR or OTHER), `letterDate`, `newRentPence`, `newRentFrom` and `visitDate`.
+      - Fake-mode markers are now prefixed by job: `extract-*`, `ask-*`, `letter-*` (or `busy`). A job ignores other jobs' markers.
+    - `lib/readDocument.js` holds the shared "read with AI" logic (quote checks, replacing terms, recalculation). It's used by `POST …/extract`, which now reads letters too, and by the tick.
+    - `lib/recalculate.js` covers confirmed letters too:
+      - KeyDates with source **LETTER**: the new rent start, and visit dates.
+      - Flags `NOTICE_TOO_SHORT` and `TOO_SOON` from `checkRentIncreaseLetter`, using `lastRentIncrease` or the start date.
+      - `LETTER_FLAG_KINDS` keeps these out of the clause counts: `/checks` returns `flags` (clauses) and `letterFlags`, and the dashboard returns `flagsCount` (clauses) and `letterWarnings`.
+    - `routes/cron.js` `POST /api/cron/tick`:
+      - It's mounted **before** the Origin check and sessions. The `X-Tick-Secret` header is compared with `CRON_SECRET` (16+ characters) using `timingSafeEqual` on SHA-256 digests; anything else gets 401. Limited to 6 per minute.
+      - Steps: read the inbox; read up to 10 NEW documents (letters first), stopping at the first `AiBusyError`; delete Page rows of letters older than 30 days and set `textDeletedAt`.
+      - In tests only, the body `{ onlyTenancyId }` limits the tick to one tenancy, because tests run in parallel.
+    - `routes/testInbound.js`: `POST /api/test/inbound { eml }`, mounted only when `NODE_ENV=test`.
+    - `.github/workflows/tick.yml` runs hourly (at :07) and from **Run workflow**. It needs the GitHub secrets `APP_URL` and `CRON_SECRET`.
+    - Client:
+      - Documents: a "Forward landlord and agent emails" card (address, Copy, New address). Letters are read after upload as well, and the Review link works for letters.
+      - Review lists agreements, then letters. The picker label is now **"Document"**, letter options start with "Letter: ", and there's a `LetterCheck` panel.
+      - Clauses has a "Letters that may not follow the rules" section, and Home has an amber letter warning card.
+    - Database migration `stage9_letters`: `Tenancy.inboxToken`, `Document.messageId` and `textDeletedAt`, and `KeyDateSource.LETTER`.
+    - Tests: `tests/letters.spec.js` and `tests/fixtures/email.js` (`makeEml`), plus fixtures `letter-rent-short` (7 weeks' notice), `letter-rent-ok` and `letter-none`.
   - `lib/ics.js`: a hand-written RFC 5545 builder (escaping, lines folded at 75 bytes, CRLF). It's used instead of `ical-generator`, so there's no new dependency.
   - `rules/rent.js` also has `rentDueDatesBetween` and `rentRecurrenceRule`. Rent due on the 29th–31st becomes `BYMONTHDAY=28,…,N;BYSETPOS=-1`, so short months get their last day.
   - `rules/rent.js`: `rentDueDates`, `daysBetween` and `todayInUK`. All the maths is done in UTC.
