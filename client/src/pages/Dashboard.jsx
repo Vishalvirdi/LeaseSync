@@ -225,7 +225,6 @@ export default function Dashboard() {
               </p>
               <ul className="space-y-2.5 text-sm text-slate-600">
                 {[
-                  ['Ask your agreement', 'Questions in plain English, answered with the clause and page.'],
                   ['Forward landlord emails', 'Letters read and checked, like rent increase notices.'],
                   ['Email reminders', 'A reminder 7 days and 1 day before each date.'],
                 ].map(([title, text]) => (

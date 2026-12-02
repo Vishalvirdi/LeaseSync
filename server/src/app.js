@@ -13,6 +13,7 @@ import { calendarRouter } from './routes/calendar.js';
 import { checksRouter } from './routes/checks.js';
 import { documentsRouter } from './routes/documents.js';
 import { termsRouter } from './routes/terms.js';
+import { askRouter } from './routes/ask.js';
 import { icsRouter } from './routes/ics.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -72,6 +73,7 @@ export function createApp() {
   app.use('/api/tenancies', tenanciesRouter);
   app.use('/api/tenancies/:tenancyId/documents/:documentId', termsRouter);
   app.use('/api/tenancies/:tenancyId/documents', documentsRouter);
+  app.use('/api/tenancies/:tenancyId/ask', askRouter);
   app.use('/api/tenancies/:tenancyId', checksRouter);
   app.use('/api/tenancies/:tenancyId', calendarRouter);
   app.use('/api/dashboard', dashboardRouter);

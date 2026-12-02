@@ -111,6 +111,12 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
       - `pages/Clauses.jsx`: flags with quote, page and Shelter link, the dates worked out, the move-out planner (with a NOTICE_BY reminder) and the rent increase checker.
       - Home shows an amber "N clauses may no longer apply" card, or "Plan a move-out" if there are none.
       - The tenancy form has "Last rent increase (optional)".
+  - **Stage 8, "Ask your tenancy" (branch `stage_8`):**
+    - `ai/gemini.js`: `askTenancy({ pages, question })` returns `{ found, answer, quotes: [{ page, text }] }` (Zod `AskSchema`). The whole redacted agreement goes in `<agreement>` tags and the question in `<question>` tags, and both are neutralised. Extract and ask share one caller (`run` + `JOBS`). In fake mode, the `fixture:<name>` marker is read from the **question** (default `ask-none`).
+    - `routes/ask.js` at `/api/tenancies/:t/ask`: `GET` returns `{ agreements, limit, left }`. `POST { question (3–500), documentId? }` uses the newest agreement by default, keeps only quotes found on their page, and if none survive returns `found: false` with "I couldn't find that in your agreement." Questions are never stored or logged.
+    - `askLimiter` (middleware/security.js): 20 per user per day, **also in tests**, and failed requests don't count. Validation runs before the limiter.
+    - Client: `pages/Ask.jsx` (chat held in memory only, suggestions, "N of 20 questions left today", quote buttons that open the page). `components/AgreementPage.jsx` is the page-with-highlight viewer, now shared with Review.
+    - Tests: `tests/ask.spec.js`; fixtures `ask-good`, `ask-invented`, `ask-mixed`, `ask-none`.
   - `lib/ics.js`: a hand-written RFC 5545 builder (escaping, lines folded at 75 bytes, CRLF). It's used instead of `ical-generator`, so there's no new dependency.
   - `rules/rent.js` also has `rentDueDatesBetween` and `rentRecurrenceRule`. Rent due on the 29th–31st becomes `BYMONTHDAY=28,…,N;BYSETPOS=-1`, so short months get their last day.
   - `rules/rent.js`: `rentDueDates`, `daysBetween` and `todayInUK`. All the maths is done in UTC.

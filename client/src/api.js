@@ -81,3 +81,8 @@ export const listTenancies = () => request('GET', '/api/tenancies');
 export const createTenancy = (t) => request('POST', '/api/tenancies', t);
 export const updateTenancy = (id, t) => request('PUT', `/api/tenancies/${id}`, t);
 export const deleteTenancy = (id) => request('DELETE', `/api/tenancies/${id}`, {}); // {} = JSON, required
+
+// Stage 8: ask a question about an agreement (20 a day; nothing is stored).
+export const getAskInfo = (tenancyId) => request('GET', `/api/tenancies/${tenancyId}/ask`);
+export const askQuestion = (tenancyId, question, documentId) =>
+  request('POST', `/api/tenancies/${tenancyId}/ask`, documentId ? { question, documentId } : { question });
