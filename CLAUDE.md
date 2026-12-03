@@ -172,13 +172,14 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
   - **Stage 12, security review and launch (branch `stage_12`).** The checklist is in `docs/SECURITY.md`: the 13 security rows, each with its code and tests.
     - `Tenancy.endedAt` (migration `stage12_tenancy_ended`). `PUT /api/tenancies/:id/status { status: ACTIVE | ENDED }` is owner only. Tick step 3b deletes document pages 90 days after `endedAt`.
     - `routes/account.js`:
-      - `GET /api/account/export`: a JSON attachment of the account and every household the user belongs to (tenancies, dates, flags, documents with page text, terms). It never includes hashes.
+      - `GET /api/account/export.pdf` (main) and `GET /api/account/export` (JSON, for data portability). Both use `lib/exportData.js` `collectUserData`: the account and every household the user belongs to (tenancies, dates, flags, documents with page text, terms), never hashes.
+      - `lib/exportPdf.js` is the only pdfkit import (new library, approved by the user). It produces an A4 report: a teal cover, tables that repeat their header across pages, built-in fonts only (`clean()` maps characters outside Latin-1), and "Page X of Y" plus the disclaimer in every footer.
       - `DELETE /api/account { password }`: needs the password again (403 if wrong). In one transaction it deletes the owned households (cascading to everything), the user, and every session row (`sess->>'userId'`). It uses `accountLimiter`.
     - Login always runs argon2 (`dummyHash` for unknown emails), which fixes the login timing issue.
     - Test only: `POST /api/test/rows` (row counts for the delete-account proof) and `POST /api/test/backdate-ended`.
     - Client:
       - `pages/Privacy.jsx` at `/privacy` is public and linked from the auth pages and Settings. Keep it in step with the code.
-      - Settings has a `PrivacyCard`: Download my data (`downloadMyData` in api.js uses a blob) and Delete account (inline password form).
+      - Settings has a `PrivacyCard`: Download my data (PDF button plus an "Also as JSON" link; `downloadMyData(format)` in api.js uses a blob) and Delete account (inline password form).
       - MyTenancy has "Mark as ended" / "Mark as active" (owner only, ConfirmDialog).
     - `.github/dependabot.yml`: weekly npm and Actions updates, with Prisma ignored because it's pinned.
     - The README covers stages 8–12: the diagram now includes the tick and Gmail, plus "What I'd add next". The demo GIF is still a placeholder comment.

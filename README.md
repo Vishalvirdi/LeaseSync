@@ -142,7 +142,7 @@ All 12 stages of the build plan are built and merged into `main`. CI runs all 13
 
 ### Privacy
 - A [privacy page](https://leasesync.onrender.com/privacy) says what's kept, for how long, and why.
-- **Download my data** gives everything as one JSON file. **Delete account** (password needed) deletes everything at once, and a test proves it.
+- **Download my data** gives everything as a readable **PDF** report (with a JSON copy for other apps). **Delete account** (password needed) deletes everything at once, and a test proves it.
 - Mark a tenancy **ended**, and its documents' text is deleted 90 days later.
 
 ### Design

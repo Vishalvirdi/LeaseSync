@@ -5,89 +5,33 @@ import { prisma } from '../db.js';
 import { validate } from '../lib/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { accountLimiter } from '../middleware/security.js';
+import { collectUserData } from '../lib/exportData.js';
+import { exportPdf } from '../lib/exportPdf.js';
 
 // Stage 12: "Download my data" and "Delete account" (Settings → Privacy).
 export const accountRouter = Router();
 accountRouter.use(requireAuth);
 
-const day = (d) => (d ? d.toISOString().slice(0, 10) : null);
+// "Download my data" (Stage 12): a PDF to read, and the same data as JSON
+// (machine-readable, for UK GDPR data portability). See lib/exportData.js.
+const stamp = () => new Date().toISOString().slice(0, 10);
 
-// Everything LeaseSync holds that this user can see, as one JSON file: their
-// account, and every household they belong to with its tenancies, dates,
-// documents (redacted page text), terms and flags. Never the password hash.
 accountRouter.get('/export', accountLimiter, async (req, res) => {
-  const user = await prisma.user.findUnique({
-    where: { id: req.userId },
-    select: {
-      name: true, email: true, postcode: true, createdAt: true,
-      remind7Days: true, remind1Day: true, remindRentDay: true,
-      memberships: { select: { householdId: true, role: true, createdAt: true } },
-    },
-  });
-  if (!user) return res.status(401).json({ error: 'Please log in' });
-
-  const households = [];
-  for (const m of user.memberships) {
-    const [members, tenancies] = await Promise.all([
-      prisma.membership.findMany({
-        where: { householdId: m.householdId },
-        select: { role: true, user: { select: { name: true } } },
-      }),
-      prisma.tenancy.findMany({
-        where: { householdId: m.householdId },
-        orderBy: { createdAt: 'asc' },
-        include: {
-          keyDates: { orderBy: { date: 'asc' } },
-          flags: true,
-          documents: {
-            orderBy: { receivedAt: 'asc' },
-            include: { pages: { orderBy: { number: 'asc' } }, terms: true },
-          },
-        },
-      }),
-    ]);
-    households.push({
-      yourRole: m.role,
-      joined: m.createdAt,
-      members: members.map((x) => ({ name: x.user.name, role: x.role })),
-      tenancies: tenancies.map((t) => ({
-        nickname: t.nickname,
-        postcode: t.postcode,
-        startDate: day(t.startDate),
-        rentPence: t.rentPence,
-        rentFrequency: t.rentFrequency,
-        rentDueDay: t.rentDueDay,
-        depositPence: t.depositPence,
-        depositScheme: t.depositScheme,
-        lastRentIncrease: day(t.lastRentIncrease),
-        status: t.status,
-        endedAt: t.endedAt,
-        keyDates: t.keyDates.map((k) => ({ kind: k.kind, date: day(k.date), title: k.title, source: k.source, note: k.note })),
-        flags: t.flags.map((f) => ({ kind: f.kind, title: f.title, explanation: f.explanation, quote: f.quote, page: f.page })),
-        documents: t.documents.map((d) => ({
-          kind: d.kind,
-          name: d.name,
-          receivedAt: d.receivedAt,
-          textDeletedAt: d.textDeletedAt,
-          pages: d.pages.map((p) => ({ number: p.number, text: p.text })),
-          terms: d.terms.map((x) => ({
-            key: x.key, value: x.value, editedValue: x.editedValue, quote: x.quote, page: x.page, status: x.status,
-          })),
-        })),
-      })),
-    });
-  }
-
-  res.set('Content-Disposition', `attachment; filename="leasesync-data-${day(new Date())}.json"`);
+  const data = await collectUserData(req.userId);
+  if (!data) return res.status(401).json({ error: 'Please log in' });
+  res.set('Content-Disposition', `attachment; filename="leasesync-data-${stamp()}.json"`);
   res.set('Cache-Control', 'no-store');
-  res.json({
-    exportedAt: new Date().toISOString(),
-    account: {
-      name: user.name, email: user.email, postcode: user.postcode, createdAt: user.createdAt,
-      reminders: { sevenDays: user.remind7Days, oneDay: user.remind1Day, rentDay: user.remindRentDay },
-    },
-    households,
-  });
+  res.json(data);
+});
+
+accountRouter.get('/export.pdf', accountLimiter, async (req, res) => {
+  const data = await collectUserData(req.userId);
+  if (!data) return res.status(401).json({ error: 'Please log in' });
+  const pdf = await exportPdf(data);
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `attachment; filename="leasesync-data-${stamp()}.pdf"`);
+  res.set('Cache-Control', 'no-store');
+  res.send(pdf);
 });
 
 const deleteBody = z.object({ password: z.string().min(1, 'Enter your password').max(200) }).strict();

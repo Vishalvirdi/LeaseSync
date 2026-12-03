@@ -343,22 +343,22 @@ function FlatmatesCard() {
 // Stage 12: download everything, or delete the account (password asked again).
 function PrivacyCard() {
   const { setUser } = useAuth();
-  const [downloading, setDownloading] = useState(false);
+  const [downloading, setDownloading] = useState(null); // 'pdf' | 'json' | null
   const [downloadError, setDownloadError] = useState(null);
   const [deleting, setDeleting] = useState(false); // the delete form is open
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  async function download() {
-    setDownloading(true);
+  async function download(format) {
+    setDownloading(format);
     setDownloadError(null);
     try {
-      await downloadMyData();
+      await downloadMyData(format);
     } catch (err) {
       setDownloadError(err.message || "Couldn't download your data. Try again.");
     } finally {
-      setDownloading(false);
+      setDownloading(null);
     }
   }
 
@@ -387,11 +387,19 @@ function PrivacyCard() {
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
         <div>
           <p className="text-sm font-medium text-slate-900">Download my data</p>
-          <p className="text-xs text-slate-500">Your account, tenancies, dates, documents&apos; text, terms and checks, as one JSON file.</p>
+          <p className="text-xs text-slate-500">
+            A PDF of your account, tenancies, dates, checks, documents&apos; text and terms.{' '}
+            <button onClick={() => download('json')} disabled={Boolean(downloading)}
+              className="font-medium text-teal-700 hover:underline disabled:opacity-60">
+              {downloading === 'json' ? 'Preparing JSON…' : 'Also as JSON'}
+            </button>{' '}
+            (machine-readable).
+          </p>
         </div>
-        <button onClick={download} disabled={downloading} className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-60">
-          {downloading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" aria-hidden="true" />}
-          {downloading ? 'Preparing…' : 'Download my data'}
+        <button onClick={() => download('pdf')} disabled={Boolean(downloading)}
+          className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-60">
+          {downloading === 'pdf' && <span className="h-4 w-4 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" aria-hidden="true" />}
+          {downloading === 'pdf' ? 'Preparing PDF…' : 'Download my data (PDF)'}
         </button>
         {downloadError && <p className="w-full text-sm text-red-700" role="alert">{downloadError}</p>}
       </div>

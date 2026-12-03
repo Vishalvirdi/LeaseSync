@@ -21,7 +21,7 @@ const firstName = (name) => (name || '').trim().split(/\s+/)[0] || 'Someone';
 
 // "Sam's household": named after its owner (all households are called
 // "My household" in the database).
-async function householdLabel(householdId) {
+export async function householdLabel(householdId) {
   const owner = await prisma.membership.findFirst({
     where: { householdId, role: 'OWNER' },
     orderBy: { createdAt: 'asc' },

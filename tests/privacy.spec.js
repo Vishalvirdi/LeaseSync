@@ -3,6 +3,7 @@
 import { test, expect, request } from '@playwright/test';
 import { apiClient, registeredClient, newEmail, PASSWORD, FLAT } from './helpers.js';
 import { makeTermsAgreement } from './fixtures/pdf.js';
+import { extractText, getDocumentProxy } from 'unpdf';
 import { BASE_URL, TICK_SECRET } from '../playwright.config.js';
 
 // An owner with a tenancy holding a bit of everything: a read agreement
@@ -94,6 +95,27 @@ test('API: "Download my data" has the account and tenancy, never the password ha
   expect((await anon.get('/api/account/export')).status()).toBe(401);
 });
 
+test('API: "Download my data" as a PDF has the account, tenancy, dates, terms and page text', async () => {
+  const { api, email, tenancy } = await fullAccount();
+  const res = await api.get('/api/account/export.pdf');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toBe('application/pdf');
+  expect(res.headers()['content-disposition']).toMatch(/^attachment; filename="leasesync-data-\d{4}-\d{2}-\d{2}\.pdf"$/);
+  const bytes = await res.body();
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+
+  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  const { text, totalPages } = await extractText(pdf, { mergePages: true });
+  expect(totalPages).toBeGreaterThan(1);
+  for (const expected of ['Your data', 'Sam Taylor', email, `Tenancy: ${tenancy.nickname}`, 'Inspection visit', 'Rent amount', 'Page 1', `Page 1 of ${totalPages}`, 'not legal advice']) {
+    expect(text, expected).toContain(expected);
+  }
+  expect(text).not.toMatch(/\$argon2/);
+
+  const anon = await apiClient();
+  expect((await anon.get('/api/account/export.pdf')).status()).toBe(401);
+});
+
 test('API: a tenancy marked ended loses its document text 90 days later', async () => {
   const { api, tenancy, doc } = await fullAccount();
   const base = `/api/tenancies/${tenancy.id}`;
@@ -145,9 +167,12 @@ test('UI: the privacy page is public, and Settings can delete the account', asyn
 
   await page.getByRole('link', { name: 'Settings' }).first().click();
   const privacy = page.getByRole('region', { name: 'Privacy' });
-  const download = page.waitForEvent('download');
-  await privacy.getByRole('button', { name: 'Download my data' }).click();
-  expect((await download).suggestedFilename()).toMatch(/^leasesync-data-.*\.json$/);
+  const pdf = page.waitForEvent('download');
+  await privacy.getByRole('button', { name: 'Download my data (PDF)' }).click();
+  expect((await pdf).suggestedFilename()).toMatch(/^leasesync-data-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const json = page.waitForEvent('download');
+  await privacy.getByRole('button', { name: 'Also as JSON' }).click();
+  expect((await json).suggestedFilename()).toMatch(/^leasesync-data-\d{4}-\d{2}-\d{2}\.json$/);
 
   await privacy.getByRole('button', { name: 'Delete account' }).click();
   await privacy.getByLabel('Your password, to confirm').fill('Wrong-Password-1!');
