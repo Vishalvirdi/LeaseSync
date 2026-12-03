@@ -232,7 +232,8 @@ export default function AuthForm({ mode }) {
           <a href={CITIZENS_ADVICE} target="_blank" rel="noreferrer" className="font-medium text-teal-700 hover:underline">
             Citizens Advice
           </a>
-          .
+          .{' '}
+          <Link to="/privacy" className="font-medium text-teal-700 hover:underline">Privacy</Link>
         </p>
       </div>
     </AuthLayout>

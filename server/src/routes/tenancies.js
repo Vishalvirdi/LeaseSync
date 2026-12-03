@@ -47,6 +47,7 @@ function toJson(t) {
     depositScheme: t.depositScheme,
     lastRentIncrease: t.lastRentIncrease ? t.lastRentIncrease.toISOString().slice(0, 10) : null,
     status: t.status,
+    endedAt: t.endedAt ? t.endedAt.toISOString() : null,
   };
 }
 
@@ -122,4 +123,21 @@ tenanciesRouter.delete('/:id', validate(idParam, 'params'), async (req, res) => 
   if (count === -1) return res.status(403).json({ error: 'Only the account owner can delete a tenancy' });
   if (count === 0) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
+});
+
+// Stage 12: mark a tenancy ended (or active again). 90 days after it ends,
+// the hourly tick deletes its documents' text. Owner only, because it leads to
+// deletion. Ended tenancies get no reminder emails.
+const statusInput = z.object({ status: z.enum(['ACTIVE', 'ENDED']) }).strict();
+
+tenanciesRouter.put('/:id/status', validate(idParam, 'params'), validate(statusInput), async (req, res) => {
+  if (req.role !== 'OWNER') return res.status(403).json({ error: 'Only the household owner can do this' });
+  const { status } = req.valid.body;
+  const { count } = await prisma.tenancy.updateMany({
+    where: { id: req.valid.params.id, householdId: req.householdId },
+    data: { status, endedAt: status === 'ENDED' ? new Date() : null },
+  });
+  if (!count) return res.status(404).json({ error: 'Not found' });
+  const row = await prisma.tenancy.findFirst({ where: { id: req.valid.params.id, householdId: req.householdId } });
+  res.json({ tenancy: toJson(row) });
 });

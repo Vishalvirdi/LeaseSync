@@ -12,6 +12,7 @@ import Ask from './pages/Ask.jsx';
 import MyTenancy from './pages/MyTenancy.jsx';
 import Settings from './pages/Settings.jsx';
 import Join from './pages/Join.jsx';
+import Privacy from './pages/Privacy.jsx';
 
 export default function App() {
   return (
@@ -23,6 +24,8 @@ export default function App() {
           <Route path="/login" element={<GuestOnly><AuthForm mode="login" /></GuestOnly>} />
           {/* Stage 11: an invite link. Works logged in or out. */}
           <Route path="/join/:token" element={<Join />} />
+          {/* Stage 12: public privacy page. */}
+          <Route path="/privacy" element={<Privacy />} />
 
           {/* Everything else needs a login and uses the sidebar layout. */}
           <Route element={<RequireLogin><TenancyProvider><AppShell /></TenancyProvider></RequireLogin>}>

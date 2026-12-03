@@ -1,0 +1,20 @@
+# Dependabot version updates (security alerts are switched on in GitHub's
+# settings). Weekly, grouped, so it doesn't flood the repo with PRs.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Prisma is pinned to 7.10.1 on purpose (see CLAUDE.md).
+      - dependency-name: prisma
+      - dependency-name: "@prisma/*"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

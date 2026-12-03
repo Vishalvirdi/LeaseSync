@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import { z } from 'zod';
 import { prisma } from '../db.js';
@@ -39,6 +40,11 @@ const registration = z.object({
     postcodeField.optional()
   ),
 });
+
+// A real argon2 hash of a random password, made once, for logins with an
+// unknown email (it never matches).
+let dummy;
+const dummyHash = () => (dummy ??= argon2.hash(randomBytes(32).toString('hex')));
 
 const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, postcode: u.postcode });
 
@@ -108,7 +114,9 @@ authRouter.post('/login', loginIpLimiter, loginLimiter, validate(credentials), a
     include: { memberships: { orderBy: { createdAt: 'desc' }, take: 1 } },
   });
   // Same message whether the email or the password is wrong.
-  const ok = user && (await argon2.verify(user.passwordHash, password));
+  // Stage 12: always run argon2, even for an unknown email, so the response
+  // time doesn't reveal which emails have accounts.
+  const ok = await argon2.verify(user?.passwordHash ?? (await dummyHash()), password);
   if (!ok || user.memberships.length === 0) {
     return res.status(401).json({ error: 'Wrong email or password' });
   }

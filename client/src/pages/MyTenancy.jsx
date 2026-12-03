@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { createTenancy, deleteTenancy, listTenancies, updateTenancy } from '../api.js';
+import { createTenancy, deleteTenancy, listTenancies, setTenancyStatus, updateTenancy } from '../api.js';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import PageLoader from '../components/PageLoader.jsx';
 import Field, { buttonClass, inputClass } from '../components/Field.jsx';
@@ -88,6 +88,29 @@ export default function MyTenancy() {
     }, 50);
   }
 
+  // Stage 12: mark a tenancy ended (its documents' text goes 90 days later),
+  // or active again. Asked in a dialog first.
+  const [pendingStatus, setPendingStatus] = useState(null); // the tenancy
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusError, setStatusError] = useState(null);
+
+  async function confirmStatus() {
+    const t = pendingStatus;
+    const status = t.status === 'ACTIVE' ? 'ENDED' : 'ACTIVE';
+    setStatusBusy(true);
+    setStatusError(null);
+    try {
+      await setTenancyStatus(t.id, status);
+      setPendingStatus(null);
+      await refresh();
+      setNotice(status === 'ENDED' ? `Marked ${t.nickname} as ended` : `Marked ${t.nickname} as active`);
+    } catch (err) {
+      setStatusError(err.message || "Couldn't change it. Try again.");
+    } finally {
+      setStatusBusy(false);
+    }
+  }
+
   function askDelete(t) {
     setNotice(null);
     setDeleteError(null);
@@ -161,6 +184,7 @@ export default function MyTenancy() {
                   showCurrent={tenancies.length > 1}
                   onEdit={() => { setNotice(null); setEditing(t.id); }}
                   onDelete={canDelete ? () => askDelete(t) : null}
+                  onStatus={canDelete ? () => { setNotice(null); setStatusError(null); setPendingStatus(t); } : null}
                   onMakeCurrent={() => setCurrentId(t.id)}
                 />
               </li>
@@ -183,6 +207,20 @@ export default function MyTenancy() {
       )}
 
       <ConfirmDialog
+        open={Boolean(pendingStatus)}
+        tone={pendingStatus?.status === 'ACTIVE' ? 'danger' : 'primary'}
+        title={pendingStatus?.status === 'ACTIVE' ? 'Mark this tenancy as ended?' : 'Mark this tenancy as active again?'}
+        message={pendingStatus?.status === 'ACTIVE'
+          ? "Reminder emails stop. 90 days from now, the text of its agreement and letters is deleted. Confirmed terms and dates stay until you delete the tenancy. You can undo this before then."
+          : 'Reminder emails start again, and its documents are kept while it is active.'}
+        confirmLabel={pendingStatus?.status === 'ACTIVE' ? 'Mark as ended' : 'Mark as active'}
+        busy={statusBusy}
+        error={statusError}
+        onConfirm={confirmStatus}
+        onCancel={() => setPendingStatus(null)}
+      />
+
+      <ConfirmDialog
         open={Boolean(pendingDelete)}
         title="Delete this tenancy?"
         message={
@@ -203,7 +241,7 @@ export default function MyTenancy() {
   );
 }
 
-function TenancyTile({ t, isCurrent, showCurrent, onEdit, onDelete, onMakeCurrent }) {
+function TenancyTile({ t, isCurrent, showCurrent, onEdit, onDelete, onStatus, onMakeCurrent }) {
   return (
     <article
       id={`tenancy-${t.id}`}
@@ -270,6 +308,11 @@ function TenancyTile({ t, isCurrent, showCurrent, onEdit, onDelete, onMakeCurren
         {showCurrent && !isCurrent && (
           <button onClick={onMakeCurrent} className="rounded-lg px-3 py-1.5 text-sm font-medium text-teal-700 hover:bg-teal-50">
             Show on Home
+          </button>
+        )}
+        {onStatus && (
+          <button onClick={onStatus} className="rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">
+            {t.status === 'ACTIVE' ? 'Mark as ended' : 'Mark as active'}
           </button>
         )}
         {onDelete && <button onClick={onDelete} aria-label={`Delete ${t.nickname}`}
