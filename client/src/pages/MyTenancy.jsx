@@ -56,6 +56,11 @@ export default function MyTenancy() {
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  // Stage 12: the tenancy waiting for "Mark as ended / active" in its dialog.
+  // (All hooks stay above the early returns below.)
+  const [pendingStatus, setPendingStatus] = useState(null);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusError, setStatusError] = useState(null);
 
   // No tenancies yet: open the "add" form straight away.
   useEffect(() => {
@@ -89,11 +94,7 @@ export default function MyTenancy() {
   }
 
   // Stage 12: mark a tenancy ended (its documents' text goes 90 days later),
-  // or active again. Asked in a dialog first.
-  const [pendingStatus, setPendingStatus] = useState(null); // the tenancy
-  const [statusBusy, setStatusBusy] = useState(false);
-  const [statusError, setStatusError] = useState(null);
-
+  // or active again.
   async function confirmStatus() {
     const t = pendingStatus;
     const status = t.status === 'ACTIVE' ? 'ENDED' : 'ACTIVE';
