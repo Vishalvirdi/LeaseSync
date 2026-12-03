@@ -93,6 +93,27 @@ Each time the server starts, it runs `prisma migrate deploy` (it only adds new m
 
 The tick then runs every hour by itself. GitHub pauses scheduled workflows in repos with no activity for 60 days; a push or a manual run starts them again.
 
+## 6. Stage 10: reminder emails
+
+Reminders are sent by the same hourly tick, from the same Gmail (its app password works for sending too).
+
+**Render → Environment:**
+
+| Key | Value |
+|---|---|
+| `MAIL_MODE` | `smtp` |
+| `APP_URL` | `https://<your-service>.onrender.com` (no slash at the end), used for links in emails |
+| `MAIL_FROM` | optional, e.g. `LeaseSync <leasesync.in@gmail.com>` |
+
+`SMTP_USER` and `SMTP_PASSWORD` are optional: if empty, `IMAP_USER` and `IMAP_PASSWORD` are used.
+
+**Check it ("done when"):**
+
+1. On the live site, add a key date for **tomorrow** (Calendar → Add a key date).
+2. In GitHub, **Actions → Tick → Run workflow**. The log shows `"reminders":{"emails":1,...}`.
+3. The email arrives at your account's address. Run the workflow again: no second email.
+4. In **Settings**, turn off "1 day before", add another key date for tomorrow, run the workflow: no email.
+
 ## If something fails
 
 - **CI `npm audit` fails:** a dependency has a known high-severity hole. Run `npm audit` locally, then update the package.

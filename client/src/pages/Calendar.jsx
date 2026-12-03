@@ -66,6 +66,24 @@ export default function Calendar() {
 
   useEffect(load, [load]);
 
+  // After a key date is added: show its month, reloaded. Resolves once the
+  // calendar shows it, so the "Adding…" button waits for that.
+  async function onAdded(date) {
+    const y = Number(date.slice(0, 4));
+    const m = Number(date.slice(5, 7)) - 1;
+    if (y !== ym.y || m !== ym.m) {
+      setYm({ y, m }); // the effect above loads that month
+      return;
+    }
+    setState('loading');
+    try {
+      setData(await getCalendar(tenancy.id, grid.from, grid.to));
+      setState('ready');
+    } catch {
+      setState('failed');
+    }
+  }
+
   const move = (delta) =>
     setYm(({ y, m }) => {
       const d = utc(y, m + delta, 1);
@@ -195,7 +213,7 @@ export default function Calendar() {
 
         {/* ---- Right column ---- */}
         <aside className="space-y-5">
-          {tenancy && <AddKeyDate tenancyId={tenancy.id} onAdded={load} />}
+          {tenancy && <AddKeyDate tenancyId={tenancy.id} onAdded={onAdded} />}
           {tenancy && <FeedLink tenancyId={tenancy.id} hasLink={data?.hasFeedLink} />}
         </aside>
       </div>
@@ -216,9 +234,23 @@ function groupBy(events) {
   return out;
 }
 
+// A centred spinner over the calendar while it (re)loads.
+function Updating() {
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center" data-testid="calendar-updating">
+      <span className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-md ring-1 ring-slate-200">
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" aria-hidden="true" />
+        Updating calendar…
+      </span>
+    </div>
+  );
+}
+
 function MonthGrid({ days, byDay, monthPrefix, today, loading }) {
   return (
-    <div className={loading ? 'opacity-60' : ''} aria-busy={loading}>
+    <div className="relative" aria-busy={loading}>
+      {loading && <Updating />}
+      <div className={loading ? 'opacity-50' : ''}>
       <div className="grid grid-cols-7 rounded-t-lg bg-slate-100 text-center text-xs font-semibold text-slate-600">
         {DAY_NAMES.map((d) => (
           <div key={d} className="py-2">{d}</div>
@@ -259,6 +291,7 @@ function MonthGrid({ days, byDay, monthPrefix, today, loading }) {
           );
         })}
       </div>
+      </div>
     </div>
   );
 }
@@ -268,7 +301,9 @@ function ListView({ events, onDelete, loading }) {
     return <p className="py-10 text-center text-slate-500">Nothing this month.</p>;
   }
   return (
-    <ul className={`divide-y divide-slate-100 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+    <div className="relative">
+    {loading && <Updating />}
+    <ul className={`divide-y divide-slate-100 ${loading ? 'opacity-50' : ''}`} aria-busy={loading}>
       {events.map((e) => {
         const kind = KINDS[e.kind] ?? KINDS.OTHER;
         return (
@@ -296,6 +331,7 @@ function ListView({ events, onDelete, loading }) {
         );
       })}
     </ul>
+    </div>
   );
 }
 
@@ -313,9 +349,10 @@ function AddKeyDate({ tenancyId, onAdded }) {
     setMessage(null);
     try {
       await addKeyDate(tenancyId, form);
+      // Keep "Adding…" until the calendar shows the new date.
+      await onAdded(form.date);
       setForm({ ...form, date: '', title: '' });
       setMessage('Added');
-      onAdded();
     } catch (err) {
       setErrors(err.fields || {});
       setMessage(err.message);
@@ -353,7 +390,10 @@ function AddKeyDate({ tenancyId, onAdded }) {
         </label>
       </fieldset>
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={busy} className={buttonClass}>Add date</button>
+        <button type="submit" disabled={busy} className={`${buttonClass} inline-flex items-center gap-2`}>
+          {busy && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />}
+          {busy ? 'Adding…' : 'Add date'}
+        </button>
         {message && (
           <p role="status" className={message === 'Added' ? 'text-sm text-teal-700' : 'text-sm text-red-700'}>{message}</p>
         )}

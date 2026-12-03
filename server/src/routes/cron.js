@@ -5,6 +5,8 @@ import { prisma } from '../db.js';
 import { AiBusyError } from '../ai/gemini.js';
 import { readInbox } from '../lib/inbox.js';
 import { readDocument } from '../lib/readDocument.js';
+import { sendDueReminders } from '../lib/reminders.js';
+import { isIsoDate } from '../rules/dates.js';
 
 // Stage 9: the hourly tick. GitHub Actions (.github/workflows/tick.yml) calls
 // POST /api/cron/tick with the X-Tick-Secret header. Mounted before the
@@ -87,6 +89,18 @@ cronRouter.post('/tick', tickLimiter, async (req, res) => {
     ]);
   }
   report.lettersCleared = old.length;
+
+  // 4. Reminder emails (Stage 10). In tests, `today` may be set so a test
+  //    doesn't depend on the real date.
+  try {
+    report.reminders = await sendDueReminders({
+      ...(only.tenancyId ? { onlyTenancyId: only.tenancyId } : {}),
+      ...(process.env.NODE_ENV === 'test' && isIsoDate(req.body?.today) ? { today: req.body.today } : {}),
+    });
+  } catch (err) {
+    console.error(`Tick: reminders failed (${err?.name ?? 'Error'})`);
+    report.reminders = { error: true };
+  }
 
   res.json(report);
 });

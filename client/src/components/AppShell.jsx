@@ -7,7 +7,7 @@ import { useAuth } from '../auth.jsx';
 import { useTenancy } from '../tenancy.jsx';
 import {
   CalendarIcon, ChatIcon, FolderIcon, HomeIcon, HouseIcon, LogoutIcon,
-  PencilIcon, PhoneIcon, ReviewIcon, ShieldIcon,
+  PencilIcon, PhoneIcon, ReviewIcon, SettingsIcon, ShieldIcon,
 } from './icons.jsx';
 
 const SHELTER_HELPLINE = '0808 800 4444';
@@ -21,6 +21,7 @@ const NAV = [
   { to: '/review', label: 'Review', icon: ReviewIcon },
   { to: '/clauses', label: 'Clause checks', icon: ShieldIcon },
   { to: '/ask', label: 'Ask', icon: ChatIcon },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 const LOADER_LABELS = {
@@ -30,6 +31,7 @@ const LOADER_LABELS = {
   '/documents': 'Loading your documents',
   '/review': 'Loading your terms',
   '/clauses': 'Loading your checks',
+  '/settings': 'Loading your settings',
 };
 const loaderLabel = (path) => LOADER_LABELS[path] ?? 'Loading';
 
