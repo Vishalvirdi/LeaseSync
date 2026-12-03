@@ -53,7 +53,7 @@ const SECTIONS = [
   {
     title: 'Your choices',
     body: [
-      'Turn reminder emails on or off, download all your data, or delete your account in Settings.',
+      'Turn reminder emails on or off, download all your data (as a PDF, or JSON for other apps), or delete your account in Settings.',
       "To learn more about your rights over your personal data, see the Information Commissioner's Office.",
     ],
   },

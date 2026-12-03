@@ -108,12 +108,17 @@ export const acceptInvite = (token) => request('POST', `/api/invites/${token}/ac
 // Stage 12: tenancy ended or active, and the account (privacy).
 export const setTenancyStatus = (id, status) => request('PUT', `/api/tenancies/${id}/status`, { status });
 export const deleteAccount = (password) => request('DELETE', '/api/account', { password });
-// Downloads the export as a file (a link can't send the JSON-only headers).
-export async function downloadMyData() {
-  const res = await fetch('/api/account/export');
+// Downloads "my data" as a file: 'pdf' (to read) or 'json' (machine-readable).
+// A plain link can't be used, because the export needs the session check
+// and errors should show in the page.
+export async function downloadMyData(format = 'pdf') {
+  const res = await fetch(format === 'pdf' ? '/api/account/export.pdf' : '/api/account/export');
   if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
   const url = URL.createObjectURL(await res.blob());
-  const a = Object.assign(document.createElement('a'), { href: url, download: `leasesync-data-${new Date().toISOString().slice(0, 10)}.json` });
+  const a = Object.assign(document.createElement('a'), {
+    href: url,
+    download: `leasesync-data-${new Date().toISOString().slice(0, 10)}.${format}`,
+  });
   document.body.append(a);
   a.click();
   a.remove();
