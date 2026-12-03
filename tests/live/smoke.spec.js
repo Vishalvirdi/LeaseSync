@@ -1,5 +1,6 @@
 // Live-site smoke tests (playwright.live.config.js). One made-up account per
-// run; no AI calls; the tenancy is deleted at the end.
+// run; no AI calls; the account is deleted at the end (Stage 12), so runs
+// leave nothing behind.
 import { test, expect } from '@playwright/test';
 import { LIVE_URL } from '../../playwright.live.config.js';
 
@@ -30,6 +31,12 @@ test('the API refuses other sites, non-JSON and logged-out users', async ({ requ
   expect((await request.get('/api/auth/me')).status()).toBe(401);
   expect((await request.get('/api/tenancies')).status()).toBe(401);
   expect((await request.get('/ics/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ics')).status()).toBe(404);
+});
+
+test('the privacy page is public', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page.getByRole('heading', { name: 'Privacy', level: 1 })).toBeVisible();
+  await expect(page.getByText(/made-up agreements only/i)).toBeVisible();
 });
 
 test('logged out, the app sends you to log in', async ({ page }) => {
@@ -70,6 +77,7 @@ test('sign up, add a tenancy, visit every page, delete it, log out and back in',
     ['Documents', 'Your tenancy documents'],
     ['Review', 'Review extracted terms'],
     ['Clause checks', /Clause checks/],
+    ['Settings', 'Settings'],
     ['My tenancies', 'My tenancies'],
   ]) {
     await page.getByRole('link', { name: link, exact: true }).first().click();
@@ -84,9 +92,15 @@ test('sign up, add a tenancy, visit every page, delete it, log out and back in',
   const moveOut = await page.request.get(`/api/tenancies/${tenancy.id}/move-out?leaveOn=2027-03-31`);
   expect((await moveOut.json()).noticeBy).toBe('2027-01-31');
 
-  // Clean up: delete the tenancy.
-  const del = await page.request.delete(`/api/tenancies/${tenancy.id}`, { headers: { origin: LIVE_URL }, data: {} });
-  expect(del.status()).toBeLessThan(300);
+  // Settings: reminder defaults, and an invite link (Stages 10 and 11).
+  const settings = await (await page.request.get('/api/settings')).json();
+  expect(settings.reminders).toEqual({ sevenDays: true, oneDay: true, rentDay: false });
+  const invite = await page.request.post('/api/household/invites', { headers: { origin: LIVE_URL }, data: {} });
+  expect(invite.status()).toBe(201);
+  expect((await invite.json()).url).toMatch(/^https:\/\/leasesync\.onrender\.com\/join\/[A-Za-z0-9_-]{43}$/);
+  const exported = await page.request.get('/api/account/export');
+  expect(exported.status()).toBe(200);
+  expect(JSON.stringify(await exported.json())).toContain('Smoke Flat');
 
   // Log out, then log back in.
   await page.getByRole('button', { name: 'Log out' }).click();
@@ -96,7 +110,15 @@ test('sign up, add a tenancy, visit every page, delete it, log out and back in',
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: /Live/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Log out' }).click();
-  await page.getByRole('button', { name: 'Yes, log out' }).click();
+
+  // Clean up (Stage 12): delete the account from Settings; then it can't log in.
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  const privacy = page.getByRole('region', { name: 'Privacy' });
+  await privacy.getByRole('button', { name: 'Delete account' }).click();
+  await privacy.getByLabel('Your password, to confirm').fill(PASSWORD);
+  await privacy.getByRole('button', { name: 'Delete everything' }).click();
   await expect(page).toHaveURL(/\/login$/);
+  const gone = await page.request.post('/api/auth/login', { headers: { origin: LIVE_URL }, data: { email, password: PASSWORD } });
+  expect(gone.status()).toBe(401);
+  expect((await page.request.get(`/api/tenancies/${tenancy.id}`)).status()).toBe(401);
 });
