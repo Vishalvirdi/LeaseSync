@@ -140,6 +140,7 @@ export default function Documents() {
         ? `${found} details from your letter are ready to review.`
         : `${found} key terms are ready to review.`,
       reviewId: docsToRead[0].id,
+      reviewLabel: docsToRead[0].kind === 'LETTER' ? 'Review letter' : 'Review terms',
     }));
   }
 
@@ -202,7 +203,7 @@ export default function Documents() {
           action={
             progress.state === 'done' && progress.reviewId ? (
               <Link to={`/review?doc=${progress.reviewId}`} className={`${buttonClass} inline-flex items-center gap-2`}>
-                Review <ArrowRightIcon className="h-4 w-4" />
+                {progress.reviewLabel} <ArrowRightIcon className="h-4 w-4" />
               </Link>
             ) : progress.state === 'error' && progress.retry ? (
               <button onClick={() => readAgreements(progress.retry)} className={buttonClass}>Try again</button>
