@@ -10,6 +10,7 @@ import Review from './pages/Review.jsx';
 import Clauses from './pages/Clauses.jsx';
 import Ask from './pages/Ask.jsx';
 import MyTenancy from './pages/MyTenancy.jsx';
+import Settings from './pages/Settings.jsx';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="/clauses" element={<Clauses />} />
             <Route path="/ask" element={<Ask />} />
             <Route path="/tenancy" element={<MyTenancy />} />
+            <Route path="/settings" element={<Settings />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

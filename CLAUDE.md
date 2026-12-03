@@ -144,6 +144,18 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
       - Clauses has a "Letters that may not follow the rules" section, and Home has an amber letter warning card.
     - Database migration `stage9_letters`: `Tenancy.inboxToken`, `Document.messageId` and `textDeletedAt`, and `KeyDateSource.LETTER`.
     - Tests: `tests/letters.spec.js` and `tests/fixtures/email.js` (`makeEml`), plus fixtures `letter-rent-short` (7 weeks' notice), `letter-rent-ok` and `letter-none`.
+  - **Stage 10, reminder emails (branch `stage_10`).** New library, approved by the user: `nodemailer`.
+    - `User.remind7Days` and `remind1Day` (on by default) and `remindRentDay` (off). `ReminderLog` is unique on (userId, itemKey, dueOn, remindOn). Migration `stage10_reminders`.
+    - `lib/mail.js` `sendMail` is the only nodemailer import. `MAIL_MODE=smtp` uses Gmail SMTP (port 465, `SMTP_*` or else `IMAP_*`). Otherwise it's console mode: an in-memory outbox, and only the subject is logged.
+    - `lib/reminders.js` `sendDueReminders({ today, onlyTenancyId })`:
+      - covers ACTIVE tenancies in the user's households, and rent days plus key dates due exactly 7 or 1 days ahead (rent only on rent day);
+      - writes the log row first, so a P2002 means it was already sent; if sending fails, it deletes the rows so the next tick retries;
+      - sends one email per user per tick, with the date, what it means (`note`), a link (`sourceUrl`, /clauses or /calendar), the settings link and the disclaimer.
+    - The tick's step 4 runs it. In tests the body's `today` fixes the date.
+    - `routes/settings.js`: `GET /api/settings` returns `{ email, reminders, mailOn }`, and `PUT /api/settings/reminders` takes `{ sevenDays, oneDay, rentDay }` (strict booleans). The test-only `GET /api/test/outbox` lives in testInbound.js.
+    - Client: `pages/Settings.jsx` (reminder switches that save on click, ForwardCard, a calendar link card, Flatmates and Privacy "Coming soon"). `components/ForwardCard.jsx` moved out of Documents. There's a nav item.
+    - The Calendar "Add" button shows "Adding…", the grid shows "Updating calendar…" and jumps to the date's month, and only then does it say "Added".
+    - Tests: `tests/reminders.spec.js`.
   - `lib/ics.js`: a hand-written RFC 5545 builder (escaping, lines folded at 75 bytes, CRLF). It's used instead of `ical-generator`, so there's no new dependency.
   - `rules/rent.js` also has `rentDueDatesBetween` and `rentRecurrenceRule`. Rent due on the 29th–31st becomes `BYMONTHDAY=28,…,N;BYSETPOS=-1`, so short months get their last day.
   - `rules/rent.js`: `rentDueDates`, `daysBetween` and `todayInUK`. All the maths is done in UTC.

@@ -18,6 +18,7 @@ import { inboxRouter } from './routes/inbox.js';
 import { cronRouter } from './routes/cron.js';
 import { testInboundRouter } from './routes/testInbound.js';
 import { icsRouter } from './routes/ics.js';
+import { settingsRouter } from './routes/settings.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const PgStore = connectPgSimple(session);
@@ -85,6 +86,7 @@ export function createApp() {
   app.use('/api/tenancies/:tenancyId', checksRouter);
   app.use('/api/tenancies/:tenancyId', calendarRouter);
   app.use('/api/dashboard', dashboardRouter);
+  app.use('/api/settings', settingsRouter);
   // Tests only: pretend an email arrived (Stage 9). Never in production.
   if (process.env.NODE_ENV === 'test') app.use('/api/test', testInboundRouter);
 

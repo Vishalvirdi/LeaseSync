@@ -90,3 +90,7 @@ export const newInboxAddress = (tenancyId) => request('POST', `/api/tenancies/${
 export const getAskInfo = (tenancyId) => request('GET', `/api/tenancies/${tenancyId}/ask`);
 export const askQuestion = (tenancyId, question, documentId) =>
   request('POST', `/api/tenancies/${tenancyId}/ask`, documentId ? { question, documentId } : { question });
+
+// Stage 10: settings (reminder emails).
+export const getSettings = () => request('GET', '/api/settings');
+export const saveReminders = (reminders) => request('PUT', '/api/settings/reminders', reminders);

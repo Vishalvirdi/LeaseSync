@@ -159,3 +159,42 @@ test('UI: create a private calendar link', async ({ page }) => {
   const feed = await page.request.get(url);
   expect(feed.status()).toBe(200);
 });
+
+test('UI: adding a key date shows "Adding…", updates the calendar, and jumps to its month', async ({ page }) => {
+  await page.goto('/register');
+  await page.getByLabel('Email address').fill(newEmail());
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+  const origin = new URL(page.url()).origin;
+  await page.request.post('/api/tenancies', { data: FLAT, headers: { origin } });
+  await page.getByRole('link', { name: 'Calendar' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Tenancy calendar' })).toBeVisible();
+
+  // Slow the save and the reload down on purpose, like the free plan.
+  const slow = async (route) => {
+    await new Promise((r) => setTimeout(r, 700));
+    await route.continue();
+  };
+  await page.route('**/key-dates', slow);
+  await page.route('**/calendar?*', slow);
+
+  // A date three months ahead: the calendar should move there.
+  const today = await page.evaluate(() =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date()));
+  const d = new Date(`${today.slice(0, 8)}15T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 3);
+  const date = d.toISOString().slice(0, 10);
+
+  await page.getByRole('combobox', { name: 'Type' }).selectOption('INSPECTION');
+  await page.getByLabel('Date', { exact: true }).fill(date);
+  await page.getByLabel('Title', { exact: true }).fill('Agent inspection');
+  await page.getByRole('button', { name: 'Add date' }).click();
+  await expect(page.getByRole('button', { name: 'Adding…' })).toBeDisabled();
+  await expect(page.getByTestId('calendar-updating')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Added');
+  await expect(page.getByTestId('calendar-updating')).toHaveCount(0);
+  await expect(page.locator(`[data-date="${date}"]`).getByText('Agent inspection')).toBeVisible();
+});

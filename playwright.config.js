@@ -46,6 +46,10 @@ export default defineConfig({
       IMAP_USER: '',
       IMAP_PASSWORD: '',
       CRON_SECRET: TICK_SECRET,
+      // Stage 10: reminder emails are kept in memory (GET /api/test/outbox),
+      // never sent.
+      MAIL_MODE: 'console',
+      APP_URL: BASE_URL,
     },
     // Always start a fresh server, so the in-memory rate limits start at zero.
     reuseExistingServer: false,

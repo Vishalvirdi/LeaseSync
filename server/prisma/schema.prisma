@@ -37,6 +37,28 @@ model User {
   passwordHash String
   createdAt    DateTime     @default(now())
   memberships  Membership[]
+  // Stage 10: reminder emails (Settings). Each is about the user's own
+  // tenancies' dates: rent and key dates.
+  remind7Days   Boolean      @default(true) // 7 days before each date
+  remind1Day    Boolean      @default(true) // the day before
+  remindRentDay Boolean      @default(false) // on rent day itself
+  reminderLogs  ReminderLog[]
+}
+
+// Stage 10: one row per reminder email, written BEFORE it's sent. The unique
+// key means running the tick twice can never send the same reminder twice.
+// itemKey: "key:<keyDateId>" or "rent:<tenancyId>" (rent repeats, so dueOn
+// tells the dates apart). remindOn: the day it was due to be sent.
+model ReminderLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemKey   String
+  dueOn     DateTime @db.Date
+  remindOn  DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  @@unique([userId, itemKey, dueOn, remindOn])
 }
 
 // A household is the group that shares a tenancy (you, later your flatmates).
