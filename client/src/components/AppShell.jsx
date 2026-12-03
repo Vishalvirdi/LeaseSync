@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import PageLoader, { PAGE_LOADER_MS, useMinimumLoading } from './PageLoader.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
 import { logout } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useTenancy } from '../tenancy.jsx';
@@ -45,18 +46,32 @@ export default function AppShell() {
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const { tenancies, current: tenancy, setCurrentId } = useTenancy();
-  const [logoutFailed, setLogoutFailed] = useState(false);
+  // "Log out" asks first; the dialog shows progress and any error.
+  const [askLogout, setAskLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(null);
   const { pathname } = useLocation();
   const pageLoading = useMinimumLoading(false, PAGE_LOADER_MS, pathname);
 
+  function openLogout() {
+    setLogoutError(null);
+    setAskLogout(true);
+  }
+
+  // Runs only after "Yes, log out" is pressed in the dialog.
   async function onLogout() {
-    setLogoutFailed(false);
+    setLoggingOut(true);
+    setLogoutError(null);
     try {
       await logout();
     } catch {
-      setLogoutFailed(true); // still logged in on the server: keep the user
+      // Still logged in on the server: keep the user, and say so.
+      setLogoutError("Couldn't log out. Check your connection and try again.");
+      setLoggingOut(false);
       return;
     }
+    setAskLogout(false);
+    setLoggingOut(false);
     setUser(null);
     navigate('/login');
   }
@@ -156,15 +171,12 @@ export default function AppShell() {
               <span className="block truncate text-xs text-slate-500">{user?.email}</span>
             </span>
           </div>
-          {logoutFailed && (
-            <p role="alert" className="mt-2 text-xs text-red-700">Couldn't log out.</p>
-          )}
           <button
-            onClick={onLogout}
+            onClick={openLogout}
             className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
           >
             <LogoutIcon className="h-4 w-4" />
-            {logoutFailed ? 'Try again' : 'Log out'}
+            Log out
           </button>
         </div>
       </aside>
@@ -212,8 +224,8 @@ export default function AppShell() {
                 {label}
               </NavLink>
             ))}
-            <button onClick={onLogout} className="ml-auto shrink-0 rounded-full px-3 py-1 text-slate-600">
-              {logoutFailed ? 'Try again' : 'Log out'}
+            <button onClick={openLogout} className="ml-auto shrink-0 rounded-full px-3 py-1 text-slate-600">
+              Log out
             </button>
           </nav>
         </header>
@@ -227,6 +239,18 @@ export default function AppShell() {
           </div>
         </main>
       </div>
+
+      <ConfirmDialog
+        open={askLogout}
+        tone="primary"
+        title="Log out of LeaseSync?"
+        message="You'll need your email and password to log back in."
+        confirmLabel="Yes, log out"
+        busy={loggingOut}
+        error={logoutError}
+        onConfirm={onLogout}
+        onCancel={() => setAskLogout(false)}
+      />
     </div>
   );
 }

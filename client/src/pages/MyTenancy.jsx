@@ -73,11 +73,16 @@ export default function MyTenancy() {
   }
   if (!tenancies) return <PageLoader label="Loading your tenancies" />;
 
+  // Called while the form's "Saving" loader is still up: load the new list
+  // first, so the form closes straight onto the saved tile.
   async function onSaved(tenancy, wasNew) {
-    setEditing(null);
-    setNotice('Saved');
     await refresh();
     if (wasNew && tenancies.length === 0) setCurrentId(tenancy.id);
+    setEditing(null);
+    setNotice('Saved');
+    setTimeout(() => {
+      document.getElementById(`tenancy-${tenancy.id}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }, 50);
   }
 
   function askDelete(t) {
@@ -198,6 +203,7 @@ export default function MyTenancy() {
 function TenancyTile({ t, isCurrent, showCurrent, onEdit, onDelete, onMakeCurrent }) {
   return (
     <article
+      id={`tenancy-${t.id}`}
       aria-label={t.nickname}
       className={`flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ${
         isCurrent && showCurrent ? 'ring-2 ring-teal-600' : 'ring-slate-200/70'
@@ -306,7 +312,7 @@ function TenancyForm({ title, initial, knownIds, onSaved, onCancel }) {
     };
     try {
       const { tenancy } = tenancyId ? await updateTenancy(tenancyId, body) : await createTenancy(body);
-      onSaved(tenancy);
+      await onSaved(tenancy); // keeps the loader up until the list shows it
     } catch (err) {
       // A create with no clear answer (network drop or server error) may still
       // have saved. Ask the server before allowing another create: if a
@@ -355,6 +361,13 @@ function TenancyForm({ title, initial, knownIds, onSaved, onCancel }) {
         </div>
       </div>
 
+      {/* While saving (the free server can take a few seconds), a loader
+          covers the page until the saved tenancy is shown. */}
+      {busy && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/85 backdrop-blur-sm">
+          <PageLoader label="Saving your tenancy" />
+        </div>
+      )}
       {/* Fields are locked while saving, so the reply can't overwrite newer edits. */}
       <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Nickname" error={err('nickname')}>
@@ -405,7 +418,10 @@ function TenancyForm({ title, initial, knownIds, onSaved, onCancel }) {
       </fieldset>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className={buttonClass}>Save tenancy</button>
+        <button type="submit" disabled={busy} className={`${buttonClass} inline-flex items-center gap-2`}>
+          {busy && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />}
+          {busy ? 'Saving…' : 'Save tenancy'}
+        </button>
         {onCancel && (
           <button type="button" onClick={onCancel} disabled={busy}
             className="rounded-md px-4 py-2 text-sm font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">
