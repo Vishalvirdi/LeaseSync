@@ -141,14 +141,14 @@ test('API: the tick needs the secret, then reads waiting letters', async () => {
 });
 
 test('Logic: the "+token" is found in any recipient; addresses are built from INBOX_ADDRESS', () => {
-  expect(findToken(['someone@example.com', 'leasesync.in+k3v7q2m9xa@gmail.com'])).toBe('k3v7q2m9xa');
-  expect(findToken(['LeaseSync.In+K3V7Q2M9XA@gmail.com'])).toBe('k3v7q2m9xa');
+  expect(findToken(['someone@example.com', 'leasesync.in+k3v7q2m6xa@gmail.com'])).toBe('k3v7q2m6xa');
+  expect(findToken(['LeaseSync.In+K3V7Q2M6XA@gmail.com'])).toBe('k3v7q2m6xa');
   expect(findToken(['leasesync.in@gmail.com', 'a+short@gmail.com'])).toBeNull();
   const saved = process.env.INBOX_ADDRESS;
   process.env.INBOX_ADDRESS = 'leasesync.in@gmail.com';
-  expect(inboxAddress('k3v7q2m9xa')).toBe('leasesync.in+k3v7q2m9xa@gmail.com');
+  expect(inboxAddress('k3v7q2m6xa')).toBe('leasesync.in+k3v7q2m6xa@gmail.com');
   delete process.env.INBOX_ADDRESS;
-  expect(inboxAddress('k3v7q2m9xa')).toBeNull();
+  expect(inboxAddress('k3v7q2m6xa')).toBeNull();
   if (saved !== undefined) process.env.INBOX_ADDRESS = saved;
 });
 
