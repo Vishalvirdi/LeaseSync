@@ -291,3 +291,55 @@ test('API: change requests from another site are blocked', async ({ playwright }
   });
   expect(res.status()).toBe(403);
 });
+
+test('UI: signing up or logging in shows a loader until Home opens', async ({ page }) => {
+  // Slow the server down on purpose, like the free plan waking up.
+  const slow = async (route) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await route.continue();
+  };
+  await page.route('**/api/auth/register', slow);
+  await page.route('**/api/auth/login', slow);
+
+  const email = newEmail();
+  await page.goto('/register');
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Creating your account').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Creating your account/ })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.getByRole('button', { name: 'Yes, log out' }).click();
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByText('Logging you in')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+});
+
+test('UI: "Log out" asks first; Cancel keeps you logged in', async ({ page }) => {
+  await page.goto('/register');
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Email address').fill(newEmail());
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Log out' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Log out of LeaseSync?' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+  expect((await page.request.get('/api/auth/me')).status()).toBe(200);
+
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await dialog.getByRole('button', { name: 'Yes, log out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect((await page.request.get('/api/auth/me')).status()).toBe(401);
+});

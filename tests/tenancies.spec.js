@@ -105,3 +105,32 @@ async function addTenancy(page, { nickname, postcode, rent, day }) {
   await page.getByRole('button', { name: 'Save tenancy' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
 }
+
+test('UI: saving a tenancy shows a loader, then the saved tile', async ({ page }) => {
+  await page.goto('/register');
+  await page.getByLabel('Email address').fill(newEmail());
+  await page.getByLabel('Full name').fill('Sam Taylor');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /not legal advice/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Hi Sam' })).toBeVisible();
+  await page.getByRole('link', { name: 'My tenancies' }).click();
+
+  // Slow the save down on purpose, like the free plan waking up.
+  await page.route('**/api/tenancies', async (route) => {
+    if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1000));
+    await route.continue();
+  });
+  await page.getByLabel('Nickname').fill('Flat 2');
+  await page.getByLabel('Postcode').fill('M1 1AE');
+  await page.getByLabel('Start date').fill('2026-06-01');
+  await page.getByLabel('Rent (£)').fill('1150');
+  await page.getByLabel('Due on (day of month)').fill('1');
+  await page.getByRole('button', { name: 'Save tenancy' }).click();
+
+  await expect(page.getByText('Saving your tenancy')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await expect(page.getByRole('article', { name: 'Flat 2' })).toBeVisible();
+  await expect(page.getByText('Saving your tenancy')).toHaveCount(0);
+});

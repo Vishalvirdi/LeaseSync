@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { login, register } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import AuthLayout from '../components/AuthLayout.jsx';
+import PageLoader from '../components/PageLoader.jsx';
 
 const SHELTER = 'https://england.shelter.org.uk/housing_advice';
 const CITIZENS_ADVICE = 'https://www.citizensadvice.org.uk/housing/';
@@ -48,17 +49,24 @@ export default function AuthForm({ mode }) {
         ? await register({ name, email, password, postcode })
         : await login(email, password);
       setUser(data.user);
+      // Keep the loader up: Home shows its own loader as it opens.
       navigate('/');
     } catch (err) {
       const f = err.fields || {};
       setError(f.name?.[0] || f.postcode?.[0] || f.email?.[0] || f.password?.[0] || err.message);
-    } finally {
       setBusy(false);
     }
   }
 
   return (
     <AuthLayout>
+      {/* While signing up or logging in (the free server can take a few
+          seconds, more if it was asleep), cover the form with a loader. */}
+      {busy && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/85 backdrop-blur-sm" role="status">
+          <PageLoader label={isRegister ? 'Creating your account' : 'Logging you in'} />
+        </div>
+      )}
       <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl shadow-slate-900/5 ring-1 ring-slate-900/5">
         <div className="px-7 py-7 sm:px-9">
           <h1 className="text-2xl font-bold text-slate-900">
@@ -189,8 +197,17 @@ export default function AuthForm({ mode }) {
               disabled={busy}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 font-semibold text-white shadow-sm hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-600/40 disabled:opacity-60"
             >
-              {isRegister ? 'Create account' : 'Log in'}
-              <ArrowIcon />
+              {busy ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />
+                  {isRegister ? 'Creating your account…' : 'Logging in…'}
+                </>
+              ) : (
+                <>
+                  {isRegister ? 'Create account' : 'Log in'}
+                  <ArrowIcon />
+                </>
+              )}
             </button>
           </form>
 
