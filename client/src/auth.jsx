@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import { getMe } from './api.js';
 import PageLoader from './components/PageLoader.jsx';
 
@@ -21,13 +21,21 @@ export function AuthProvider({ children }) {
 
 export const useAuth = () => useContext(AuthContext);
 
+// Stage 11: after logging in from an invite, go back to it. Only an invite
+// path is allowed, so ?next= can't send anyone to another site.
+export function nextPath(search) {
+  const next = new URLSearchParams(search).get('next');
+  return next && /^\/join\/[A-Za-z0-9_-]{43}$/.test(next) ? next : '/';
+}
+
 // Logged-in users who open /login or /register go straight to Home.
 // Waits for the first "who am I" check, so a slow check can't log out
 // someone who has just signed in.
 export function GuestOnly({ children }) {
   const { user } = useAuth();
+  const { search } = useLocation();
   if (user === undefined) return <PageLoader fullScreen />;
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to={nextPath(search)} replace />;
   return children;
 }
 

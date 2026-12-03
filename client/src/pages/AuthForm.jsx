@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { login, register } from '../api.js';
-import { useAuth } from '../auth.jsx';
+import { nextPath, useAuth } from '../auth.jsx';
 import AuthLayout from '../components/AuthLayout.jsx';
 import PageLoader from '../components/PageLoader.jsx';
 
@@ -27,6 +27,7 @@ export default function AuthForm({ mode }) {
   const isRegister = mode === 'register';
   const { setUser } = useAuth();
   const navigate = useNavigate();
+  const { search } = useLocation();
   const [name, setName] = useState('');
   const [postcode, setPostcode] = useState('');
   const [email, setEmail] = useState('');
@@ -50,7 +51,7 @@ export default function AuthForm({ mode }) {
         : await login(email, password);
       setUser(data.user);
       // Keep the loader up: Home shows its own loader as it opens.
-      navigate('/');
+      navigate(nextPath(search));
     } catch (err) {
       const f = err.fields || {};
       setError(f.name?.[0] || f.postcode?.[0] || f.email?.[0] || f.password?.[0] || err.message);
@@ -214,7 +215,7 @@ export default function AuthForm({ mode }) {
           <p className="mt-5 text-center text-sm text-slate-600">
             {isRegister ? 'Already have an account? ' : 'New to LeaseSync? '}
             <Link
-              to={isRegister ? '/login' : '/register'}
+              to={`${isRegister ? '/login' : '/register'}${nextPath(search) === '/' ? '' : search}`}
               className="font-medium text-teal-700 hover:text-teal-800 hover:underline"
             >
               {isRegister ? 'Log in' : 'Create an account'}

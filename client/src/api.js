@@ -94,3 +94,13 @@ export const askQuestion = (tenancyId, question, documentId) =>
 // Stage 10: settings (reminder emails).
 export const getSettings = () => request('GET', '/api/settings');
 export const saveReminders = (reminders) => request('PUT', '/api/settings/reminders', reminders);
+
+// Stage 11: flatmates (shared household) and invite links.
+export const getHousehold = () => request('GET', '/api/household');
+export const createInvite = () => request('POST', '/api/household/invites', {});
+export const cancelInvite = (id) => request('DELETE', `/api/household/invites/${id}`, {});
+export const removeMember = (userId) => request('DELETE', `/api/household/members/${userId}`, {});
+export const leaveHousehold = () => request('POST', '/api/household/leave', {});
+export const switchHousehold = (householdId) => request('POST', '/api/household/switch', { householdId });
+export const getInvite = (token) => request('GET', `/api/invites/${token}`);
+export const acceptInvite = (token) => request('POST', `/api/invites/${token}/accept`, {});

@@ -22,3 +22,13 @@ testInboundRouter.get('/outbox', requireAuth, async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { email: true } });
   res.json({ emails: user ? outboxFor(user.email) : [] });
 });
+
+// Stage 11, TESTS ONLY: make an invite look 8 days old (expired).
+const expireBody = z.object({ inviteId: z.string().min(1).max(40) }).strict();
+testInboundRouter.post('/expire-invite', validate(expireBody), async (req, res) => {
+  const { count } = await prisma.invite.updateMany({
+    where: { id: req.valid.body.inviteId },
+    data: { expiresAt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+  });
+  res.json({ count });
+});

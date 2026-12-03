@@ -113,3 +113,13 @@ export const registerLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many accounts created. Try again later.' },
 });
+
+// Stage 11: opening or accepting invite links, 30 per IP per 15 minutes.
+// Tokens are 256-bit, so this is only a guard against noise.
+export const inviteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: isTest ? 1000 : 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Try again later.' },
+});
