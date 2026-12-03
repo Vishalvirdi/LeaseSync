@@ -169,6 +169,20 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
       - Settings has a `FlatmatesCard`: invite (link shown once, with Copy), open invites with Cancel, members with Remove (ConfirmDialog), Leave for members, a household switcher when there are several, and the joint-tenancy note.
       - MyTenancy hides Delete for members.
     - Tests: `tests/flatmates.spec.js`, using two browser contexts.
+  - **Stage 12, security review and launch (branch `stage_12`).** The checklist is in `docs/SECURITY.md`: the 13 security rows, each with its code and tests.
+    - `Tenancy.endedAt` (migration `stage12_tenancy_ended`). `PUT /api/tenancies/:id/status { status: ACTIVE | ENDED }` is owner only. Tick step 3b deletes document pages 90 days after `endedAt`.
+    - `routes/account.js`:
+      - `GET /api/account/export`: a JSON attachment of the account and every household the user belongs to (tenancies, dates, flags, documents with page text, terms). It never includes hashes.
+      - `DELETE /api/account { password }`: needs the password again (403 if wrong). In one transaction it deletes the owned households (cascading to everything), the user, and every session row (`sess->>'userId'`). It uses `accountLimiter`.
+    - Login always runs argon2 (`dummyHash` for unknown emails), which fixes the login timing issue.
+    - Test only: `POST /api/test/rows` (row counts for the delete-account proof) and `POST /api/test/backdate-ended`.
+    - Client:
+      - `pages/Privacy.jsx` at `/privacy` is public and linked from the auth pages and Settings. Keep it in step with the code.
+      - Settings has a `PrivacyCard`: Download my data (`downloadMyData` in api.js uses a blob) and Delete account (inline password form).
+      - MyTenancy has "Mark as ended" / "Mark as active" (owner only, ConfirmDialog).
+    - `.github/dependabot.yml`: weekly npm and Actions updates, with Prisma ignored because it's pinned.
+    - The README covers stages 8–12: the diagram now includes the tick and Gmail, plus "What I'd add next". The demo GIF is still a placeholder comment.
+    - Tests: `tests/privacy.spec.js`, plus header, error and cookie tests in `health.spec.js`.
   - `lib/ics.js`: a hand-written RFC 5545 builder (escaping, lines folded at 75 bytes, CRLF). It's used instead of `ical-generator`, so there's no new dependency.
   - `rules/rent.js` also has `rentDueDatesBetween` and `rentRecurrenceRule`. Rent due on the 29th–31st becomes `BYMONTHDAY=28,…,N;BYSETPOS=-1`, so short months get their last day.
   - `rules/rent.js`: `rentDueDates`, `daysBetween` and `todayInUK`. All the maths is done in UTC.
@@ -255,7 +269,6 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
   - A slow tenancy load can overwrite edits.
   - `SEED_PASSWORD` length isn't checked.
   - `requireAuth` should check household membership on every request (the most important one).
-- **Login timing:** login skips argon2 when the email doesn't exist. Fix this in the Stage 12 review.
 - **No `gh` CLI:** read PRs through the GitHub REST API instead. The CodeRabbit CLI is at `%LOCALAPPDATA%\Programs\coderabbit\coderabbit.exe`.
 - **`docs/LEARNINGS.md`** still has empty bullets for Stages 1–3.
 

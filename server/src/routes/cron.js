@@ -15,6 +15,7 @@ export const cronRouter = Router();
 
 const LETTER_TEXT_DAYS = 30; // letter text is deleted after 30 days
 const DOCS_PER_TICK = 10;
+const ENDED_TEXT_DAYS = 90; // agreement text, after the tenancy is marked ended
 
 // Compares the secret in constant time. Hashing first makes both sides the
 // same length, which timingSafeEqual needs.
@@ -89,6 +90,23 @@ cronRouter.post('/tick', tickLimiter, async (req, res) => {
     ]);
   }
   report.lettersCleared = old.length;
+
+  // 3b. Stage 12: 90 days after a tenancy is marked ended, delete its
+  //     documents' text too. Confirmed terms, dates and flags stay until the
+  //     tenancy or the account is deleted.
+  const endedCutoff = new Date(Date.now() - ENDED_TEXT_DAYS * 24 * 60 * 60 * 1000);
+  const endedDocs = await prisma.document.findMany({
+    where: { textDeletedAt: null, tenancy: { status: 'ENDED', endedAt: { lt: endedCutoff } } },
+    select: { id: true },
+  });
+  if (endedDocs.length) {
+    const ids = endedDocs.map((d) => d.id);
+    await prisma.$transaction([
+      prisma.page.deleteMany({ where: { documentId: { in: ids } } }),
+      prisma.document.updateMany({ where: { id: { in: ids } }, data: { textDeletedAt: new Date() } }),
+    ]);
+  }
+  report.endedCleared = endedDocs.length;
 
   // 4. Reminder emails (Stage 10). In tests, `today` may be set so a test
   //    doesn't depend on the real date.

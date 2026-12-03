@@ -8,6 +8,13 @@ LeaseSync turns a tenancy agreement into a calm calendar of rent, deadlines and 
 >
 > 🧪 **Use made-up agreements only.** On Gemini's free tier, Google may use what you send to improve its products. Never upload a real agreement until you've moved to a paid tier where prompts aren't used for training.
 
+<!-- Demo GIF: record 60 seconds on the live site with a made-up agreement
+     (sign up, upload, review terms, calendar, ask), save it as docs/demo.gif,
+     then replace this comment with:
+     ![LeaseSync demo](docs/demo.gif) -->
+
+**Live site:** https://leasesync.onrender.com (use made-up agreements only)
+
 ---
 
 ## Contents
@@ -24,16 +31,30 @@ LeaseSync turns a tenancy agreement into a calm calendar of rent, deadlines and 
 - [Project structure](#project-structure)
 - [Deploying](#deploying)
 - [Troubleshooting](#troubleshooting)
-- [Roadmap](#roadmap)
+- [What I'd add next](#what-id-add-next)
 
 ---
 
 ## Status
 
-The project follows a 12-stage build plan. **Stages 1 to 7 are built and merged into `main`, and all 97 automated tests pass.**
+All 12 stages of the build plan are built and merged into `main`. CI runs all 134 Playwright tests on every pull request and push to `main`. The launch checklist is in [docs/SECURITY.md](docs/SECURITY.md).
 
 | Stage | What | Status |
 |---|---|---|
+| 1 | Setup: Express, React, Docker Postgres, Playwright, Dockerfile | ✅ |
+| 2 | Accounts, households, tenancies | ✅ |
+| 3 | CI on GitHub Actions, production migrations, deploy (Render + Neon) | ✅ |
+| 4 | Key dates, calendar, private calendar feed (ICS) | ✅ |
+| 5 | Upload agreements, read them page by page, remove personal details | ✅ |
+| 6 | AI reads the key terms; you review and confirm them | ✅ |
+| 7 | Date calculator and clause checks (plain code, no AI) | ✅ |
+| 8 | Ask your agreement: answers quote the clause and page | ✅ |
+| 9 | Forward landlord emails; letters are read and checked; hourly tick | ✅ |
+| 10 | Reminder emails 7 days and 1 day before each date | ✅ |
+| 11 | Shared tenancy: invite flatmates (owner and member roles) | ✅ |
+| 12 | Security review, privacy page, download my data, delete account | ✅ |
+
+---|---|---|
 | 1 | Setup: Express, React, Docker Postgres, Playwright, Dockerfile | ✅ |
 | 2 | Accounts, households, tenancies | ✅ |
 | 3 | CI on GitHub Actions, production migrations, deploy guide | ✅ Code done. Neon and Render accounts still to set up ([docs/DEPLOY.md](docs/DEPLOY.md)) |
@@ -102,6 +123,28 @@ The project follows a 12-stage build plan. **Stages 1 to 7 are built and merged 
 - **Rent increase checker:** flags notice under 2 months, or less than 12 months since the last increase.
 - These dates appear in the calendar and the calendar feed, and are **recalculated automatically** whenever your details or confirmed terms change.
 
+### Ask your agreement
+- Ask a question in plain English ("Can I have a pet?"). The answer quotes the clause and its page, and **every quote is checked against the page**. If nothing is found, it says "I couldn't find that in your agreement."
+- 20 questions a day. Questions and answers are never stored.
+
+### Forwarded letters
+- Each tenancy has a private forwarding address (`leasesync.in+…@gmail.com`). Forward a landlord or agent email, and an hourly job reads it, PDF attachments included, removing personal details first.
+- AI reads what the letter is about and its dates. A rent increase with **less than 2 months' notice**, or within 12 months of the last one, is flagged with the rule and a Shelter link.
+- Letter text is deleted after 30 days.
+
+### Reminder emails
+- Emails **7 days and 1 day before** each rent day and key date (on by default), and optionally on rent day itself. Each says what the date means, with a link to the rule.
+- One email per person per day. A reminder is never sent twice, even if the job runs twice.
+
+### Flatmates
+- The owner invites joint tenants with a **single-use link that expires in 7 days**. Flatmates see the tenancy, terms, dates and Ask, and choose their own reminders.
+- Only the owner can invite, remove flatmates, mark a tenancy ended or delete it. A removed flatmate loses access immediately.
+
+### Privacy
+- A [privacy page](https://leasesync.onrender.com/privacy) says what's kept, for how long, and why.
+- **Download my data** gives everything as one JSON file. **Delete account** (password needed) deletes everything at once, and a test proves it.
+- Mark a tenancy **ended**, and its documents' text is deleted 90 days later.
+
 ### Design
 - Teal brand, LeaseSync logo and favicon, a sidebar layout, centred loaders, a centred confirm dialog, and a not-legal-advice footer on every page.
 - It works on phones (the sidebar becomes a compact top menu) and respects "reduce motion".
@@ -119,6 +162,8 @@ flowchart LR
   S -->|redacted text only| G[Gemini API<br/>ai/gemini.js only]
   C[Google / Apple Calendar] -->|private .ics link| S
   S -.->|in production| N[(Neon Postgres)]
+  T[GitHub Actions<br/>hourly tick] -->|secret header| S
+  S <-->|IMAP: forwarded letters<br/>SMTP: reminders| M[Gmail]
 ```
 
 **From upload to calendar:**
@@ -147,8 +192,9 @@ Everything is free.
 | Database | PostgreSQL 17 and Prisma 7 (Docker locally, Neon in production) |
 | Login | express-session, connect-pg-simple, argon2 |
 | Uploads | multer (memory only), unpdf |
+| Email | imapflow and mailparser (forwarded letters), nodemailer (reminders), through one Gmail |
 | AI | Gemini API free tier via `@google/genai` |
-| Tests | Playwright (UI, API and logic tests): 97 tests |
+| Tests | Playwright (UI, API and logic tests): 134 tests |
 | CI/CD | GitHub Actions (tests, audit, deploy hook), Docker, Render |
 
 ---
@@ -270,8 +316,8 @@ hostile agreement fooled it.
 ### Prompt 4: work on the next stage
 
 ```text
-Read CLAUDE.md, README.md and docs/design/README.md. Then read Stage 8 in the build plan.
-List the files and steps for Stage 8, but don't write code yet. Follow every rule in
+Read CLAUDE.md, README.md and docs/design/README.md. Then read "What I'd add next" in README.md.
+Pick one idea, and list the files and steps for it, but don't write code yet. Follow every rule in
 CLAUDE.md (plain JavaScript, Playwright tests for every feature, Zod on every input,
 household filtering on every query, only ai/gemini.js talks to Gemini, no new library
 without asking me).
@@ -299,13 +345,20 @@ All settings live in **`server/.env`**; see [`.env.example`](.env.example).
 | `GEMINI_TIMEOUT_MS` | no | Time limit per AI call (default `45000`) |
 | `AI_MODE` | no | `real` (default) or `fake` (saved answers, used by tests) |
 | `SEED_PASSWORD` | no | Password for the demo account created by `db:seed` |
+| `INBOX_ADDRESS` | for letters | The Gmail address letters are forwarded to |
+| `IMAP_USER`, `IMAP_PASSWORD` | for letters | That Gmail and its app password (empty: the inbox isn't read) |
+| `CRON_SECRET` | for the tick | The secret GitHub Actions sends to `POST /api/cron/tick` (16+ characters) |
+| `MAIL_MODE` | no | `smtp` sends reminder emails; `console` (default) only logs the subject |
+| `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | no | Sending account (defaults to the `IMAP_*` ones) and From line |
+| `APP_URL` | production | The site's address, for links in emails and invites |
 
 ---
 
 ## Tests and checks
 
 ```bash
-npx playwright test        # all 97 tests (the database must be running)
+npx playwright test        # all 134 tests (the database must be running)
+npm run test:live          # smoke tests against the live site (no AI calls)
 npm run audit              # security audit: fails on high or critical issues
 npm run try-ai             # real-Gemini accuracy check (needs GEMINI_API_KEY)
 ```
@@ -325,6 +378,11 @@ npm run try-ai             # real-Gemini accuracy check (needs GEMINI_API_KEY)
 | `terms.spec.js`, `ai.spec.js` | AI terms: quote checks, dropped made-up quotes, Check this, confirm, edit, skip, busy AI, prompt safety |
 | `rules.spec.js`, `rules7.spec.js` | Rent dates, month ends, leap years, clock changes, notice, rent increases, gas safety, clause flags |
 | `checks.spec.js` | Rule dates in the calendar, flags appearing and clearing, move-out planner, rent increase checker |
+| `ask.spec.js` | Ask: quoted answers, made-up quotes dropped, "couldn't find", the daily limit |
+| `letters.spec.js` | Forwarding addresses, emailed letters, duplicates, attachments, rent increase flags, the tick's secret |
+| `reminders.spec.js` | Reminder settings; the tick twice sends one email; turned-off reminders aren't sent |
+| `flatmates.spec.js` | Invites (two browsers), removed member gets 404, members can't remove anyone, expired invite gets 410 |
+| `privacy.spec.js` | Delete account deletes every row, download my data, ended tenancies' text deleted after 90 days |
 
 **CI:** every pull request and push to `main` runs `npm ci`, the audit and all Playwright tests on GitHub Actions. Pushes to `main` that pass also trigger a deploy.
 
@@ -341,7 +399,10 @@ npm run try-ai             # real-Gemini accuracy check (needs GEMINI_API_KEY)
 - **Calendar feed:** only a SHA-256 hash of the secret link is stored, and making a new link stops the old one working.
 - **Headers and errors:** helmet is on, and stack traces never reach the browser. Logs contain no agreement text, names, addresses or bank details.
 - **Secrets** live in `server/.env` (ignored by git) and in Render or GitHub secrets.
-- **Dependencies:** `npm run audit` runs in CI. One documented exception is listed in `scripts/audit.mjs`, with the reason.
+- **Dependencies:** `npm run audit` runs in CI, and Dependabot checks npm packages and GitHub Actions weekly. One documented exception is listed in `scripts/audit.mjs`, with the reason.
+- **Retention:** letter text goes after 30 days, agreement text 90 days after a tenancy is marked ended, and everything at once with Delete account.
+
+The full security table, row by row with the code and the test for each, is in **[docs/SECURITY.md](docs/SECURITY.md)**.
 
 ---
 
@@ -354,25 +415,26 @@ leasesync/
 ├─ docker-compose.yml         # local PostgreSQL 17 on port 5433
 ├─ Dockerfile                 # production image: builds client, runs migrations, starts server
 ├─ playwright.config.js       # test server on :3100, test database, AI_MODE=fake
-├─ .github/workflows/ci.yml   # tests, audit, deploy hook
+├─ .github/workflows/        # ci.yml (tests, audit, deploy hook), tick.yml (hourly job)
 ├─ scripts/                   # audit.mjs, try-ai.mjs
 ├─ docs/
-│  ├─ DEPLOY.md               # Neon, Render and GitHub setup, step by step
+│  ├─ DEPLOY.md               # Neon, Render, GitHub and Gmail setup, step by step
+│  ├─ SECURITY.md             # the security table and launch checklist
 │  ├─ LEARNINGS.md
 │  └─ design/                 # screen mock-ups for every stage, plus notes
 ├─ client/                    # React + Vite + Tailwind
 │  ├─ public/leasesync-logo/  # logo and favicons
 │  └─ src/
-│     ├─ pages/               # AuthForm, Dashboard, Calendar, MyTenancy, Documents, Review, Clauses
+│     ├─ pages/               # AuthForm, Dashboard, Calendar, MyTenancy, Documents, Review, Clauses, Ask, Settings, Join, Privacy
 │     ├─ components/          # AppShell, AuthLayout, ConfirmDialog, AiProgress, PageLoader, icons…
 │     ├─ api.js  auth.jsx  tenancy.jsx  keyDates.js
 ├─ server/                    # Express + Prisma + Zod
 │  ├─ prisma/                 # schema.prisma, migrations/, seed.js
 │  └─ src/
-│     ├─ routes/              # auth, tenancies, dashboard, calendar, ics, documents, terms, checks
+│     ├─ routes/              # auth, tenancies, dashboard, calendar, ics, documents, terms, checks, ask, inbox, cron, settings, household, account
 │     ├─ ai/                  # gemini.js (the ONLY file that talks to Gemini), terms.js
 │     ├─ rules/               # rent, dates, notice, rentIncrease, gasSafety, clauses, sources
-│     ├─ lib/                 # redact, files, quotes, ics, postcode, recalculate, validate
+│     ├─ lib/                 # redact, files, quotes, ics, postcode, recalculate, validate, email, inbox, mail, reminders
 │     └─ middleware/          # requireAuth, loadTenancy, security (Origin, rate limits)
 └─ tests/                     # Playwright *.spec.js, fixtures/ (made-up PDFs, fake AI answers)
 ```
@@ -402,10 +464,18 @@ Step-by-step setup: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 ---
 
-## Roadmap
+## What I'd add next
 
-| Stage | Feature |
-|---|---|
+- **A paid AI tier** where prompts aren't used for training, then real agreements (after reading the UK ICO's guidance on personal data). Only `server/src/ai/gemini.js` changes.
+- **Photos and scanned PDFs**, read through Gemini page transcription.
+- **Landlord edition:** several properties, with a tracker for safety certificates and renewal dates.
+- **Wales and Scotland** rule sets, with the rules split by country.
+- **Repair log with photos** (needs file storage such as Cloudflare R2).
+- **Move-in and move-out checklist** to help get the deposit back.
+
+> *"The AI only reads and quotes; dated, tested functions do every date calculation and rule check, so when the law changes I update one file and its tests."*
+
+---|---|
 | 6 follow-up | Read **photos and scanned PDFs** through Gemini page transcription |
 | 8 | **Ask your agreement:** plain-English questions, answered with the clause and page (20 a day) |
 | 9 | **Forward landlord emails** to a private address; letters are read and checked (for example, rent increase notices) |

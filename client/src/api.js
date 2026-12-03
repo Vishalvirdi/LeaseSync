@@ -104,3 +104,18 @@ export const leaveHousehold = () => request('POST', '/api/household/leave', {});
 export const switchHousehold = (householdId) => request('POST', '/api/household/switch', { householdId });
 export const getInvite = (token) => request('GET', `/api/invites/${token}`);
 export const acceptInvite = (token) => request('POST', `/api/invites/${token}/accept`, {});
+
+// Stage 12: tenancy ended or active, and the account (privacy).
+export const setTenancyStatus = (id, status) => request('PUT', `/api/tenancies/${id}/status`, { status });
+export const deleteAccount = (password) => request('DELETE', '/api/account', { password });
+// Downloads the export as a file (a link can't send the JSON-only headers).
+export async function downloadMyData() {
+  const res = await fetch('/api/account/export');
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href: url, download: `leasesync-data-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

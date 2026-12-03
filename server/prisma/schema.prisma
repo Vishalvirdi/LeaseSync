@@ -98,6 +98,9 @@ model Tenancy {
   depositPence  Int?
   depositScheme String?
   status        TenancyStatus @default(ACTIVE)
+  // Stage 12: when the user marked it ended. Its documents' text is deleted
+  // 90 days later (the hourly tick); confirmed terms and dates stay.
+  endedAt       DateTime?
   // SHA-256 of the private calendar-feed token. The token itself is shown to
   // the user once and never stored. "Regenerate" replaces this hash.
   icsTokenHash  String?       @unique

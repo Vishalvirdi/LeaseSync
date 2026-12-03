@@ -20,6 +20,7 @@ import { testInboundRouter } from './routes/testInbound.js';
 import { icsRouter } from './routes/ics.js';
 import { settingsRouter } from './routes/settings.js';
 import { householdRouter, invitesRouter } from './routes/household.js';
+import { accountRouter } from './routes/account.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const PgStore = connectPgSimple(session);
@@ -90,6 +91,7 @@ export function createApp() {
   app.use('/api/settings', settingsRouter);
   app.use('/api/household', householdRouter);
   app.use('/api/invites', invitesRouter);
+  app.use('/api/account', accountRouter);
   // Tests only: pretend an email arrived (Stage 9). Never in production.
   if (process.env.NODE_ENV === 'test') app.use('/api/test', testInboundRouter);
 

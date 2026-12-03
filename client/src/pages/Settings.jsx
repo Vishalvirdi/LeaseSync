@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import {
-  cancelInvite, createInvite, getHousehold, getSettings, leaveHousehold, removeMember, saveReminders, switchHousehold,
+  cancelInvite, createInvite, deleteAccount, downloadMyData, getHousehold, getSettings, leaveHousehold, removeMember,
+  saveReminders, switchHousehold,
 } from '../api.js';
+import { useAuth } from '../auth.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { useTenancy } from '../tenancy.jsx';
 import PageLoader from '../components/PageLoader.jsx';
 import ForwardCard from '../components/ForwardCard.jsx';
-import { buttonClass } from '../components/Field.jsx';
+import { buttonClass, inputClass } from '../components/Field.jsx';
 import { ArrowRightIcon, CalendarIcon, LockIcon, PencilIcon } from '../components/icons.jsx';
 
-// Settings: reminder emails (Stage 10), flatmates (Stage 11). Privacy
-// (Stage 12) shows as "Coming soon", with no made-up data.
+// Settings: reminder emails (Stage 10), flatmates (Stage 11), privacy:
+// download my data and delete account (Stage 12).
 const REMINDERS = [
   { key: 'sevenDays', label: '7 days before', hint: 'Rent days and key dates, a week ahead.' },
   { key: 'oneDay', label: '1 day before', hint: 'A last reminder the day before.' },
@@ -66,13 +68,7 @@ export default function Settings() {
 
       <FlatmatesCard />
 
-      <section aria-label="Privacy" className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70">
-        <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-          <LockIcon className="h-5 w-5 text-teal-700" /> Privacy and your data
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Coming soon</span>
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">Download your data or delete your account.</p>
-      </section>
+      <PrivacyCard />
 
       <p className="text-center text-xs text-slate-500">
         LeaseSync gives general information, not legal advice. Get help from{' '}
@@ -340,6 +336,97 @@ function FlatmatesCard() {
         onConfirm={onConfirm}
         onCancel={() => setConfirm(null)}
       />
+    </section>
+  );
+}
+
+// Stage 12: download everything, or delete the account (password asked again).
+function PrivacyCard() {
+  const { setUser } = useAuth();
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState(null);
+  const [deleting, setDeleting] = useState(false); // the delete form is open
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function download() {
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      await downloadMyData();
+    } catch (err) {
+      setDownloadError(err.message || "Couldn't download your data. Try again.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  async function onDelete(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteAccount(password);
+      setUser(null); // logged out: the app goes to the login page
+    } catch (err) {
+      setError(err.message || "Couldn't delete your account. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-label="Privacy" className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70">
+      <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+        <LockIcon className="h-5 w-5 text-teal-700" /> Privacy and your data
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        What we keep, for how long, and why: <Link to="/privacy" className="font-medium text-teal-700 hover:underline">read the privacy page</Link>.
+      </p>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
+        <div>
+          <p className="text-sm font-medium text-slate-900">Download my data</p>
+          <p className="text-xs text-slate-500">Your account, tenancies, dates, documents&apos; text, terms and checks, as one JSON file.</p>
+        </div>
+        <button onClick={download} disabled={downloading} className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-60">
+          {downloading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-teal-700 border-t-transparent" aria-hidden="true" />}
+          {downloading ? 'Preparing…' : 'Download my data'}
+        </button>
+        {downloadError && <p className="w-full text-sm text-red-700" role="alert">{downloadError}</p>}
+      </div>
+
+      <div className="mt-4 rounded-xl bg-red-50 p-4 ring-1 ring-red-100">
+        <p className="text-sm font-semibold text-red-800">Delete account</p>
+        <p className="mt-1 text-xs text-red-900/80">
+          Deletes your account and everything in households you own: tenancies, documents, terms, dates, checks and invites.
+          Flatmates you invited lose access too. In households you joined, only you leave. This can&apos;t be undone.
+        </p>
+        {!deleting ? (
+          <button onClick={() => { setDeleting(true); setError(null); setPassword(''); }}
+            className="mt-3 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100">
+            Delete account
+          </button>
+        ) : (
+          <form onSubmit={onDelete} className="mt-3 flex flex-wrap items-end gap-3">
+            <label className="text-sm text-slate-800">
+              Your password, to confirm
+              <input type="password" autoComplete="current-password" required value={password}
+                onChange={(e) => setPassword(e.target.value)} disabled={busy}
+                className={`${inputClass} mt-1 block w-64 max-w-full`} />
+            </label>
+            <button type="submit" disabled={busy || !password}
+              className="inline-flex items-center gap-2 rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60">
+              {busy && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />}
+              {busy ? 'Deleting…' : 'Delete everything'}
+            </button>
+            <button type="button" onClick={() => setDeleting(false)} disabled={busy} className="text-sm text-slate-600 hover:text-slate-900">
+              Cancel
+            </button>
+            {error && <p className="w-full text-sm text-red-700" role="alert">{error}</p>}
+          </form>
+        )}
+      </div>
     </section>
   );
 }

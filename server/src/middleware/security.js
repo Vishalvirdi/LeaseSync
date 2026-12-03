@@ -123,3 +123,13 @@ export const inviteLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many requests. Try again later.' },
 });
+
+// Stage 12: data export and account deletion, 10 per IP per hour (deletion
+// checks a password).
+export const accountLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: isTest ? 1000 : 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Try again later.' },
+});
