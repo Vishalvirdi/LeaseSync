@@ -118,5 +118,5 @@ test("UI: Settings shows the reminders and saves a change", async ({ page }) => 
   await expect(rentDay).toHaveAttribute('aria-checked', 'true');
   await page.reload();
   await expect(page.getByRole('switch', { name: 'On rent day' })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByRole('region', { name: 'Flatmates' })).toContainText('Coming soon');
+  await expect(page.getByRole('region', { name: 'Flatmates' })).toContainText('Invite a flatmate');
 });

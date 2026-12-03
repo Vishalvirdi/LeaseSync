@@ -43,6 +43,7 @@ model User {
   remind1Day    Boolean      @default(true) // the day before
   remindRentDay Boolean      @default(false) // on rent day itself
   reminderLogs  ReminderLog[]
+  invitesMade   Invite[]
 }
 
 // Stage 10: one row per reminder email, written BEFORE it's sent. The unique
@@ -68,6 +69,7 @@ model Household {
   createdAt   DateTime     @default(now())
   memberships Membership[]
   tenancies   Tenancy[]
+  invites     Invite[]
 }
 
 // Links a user to a household. Deleting either side deletes the link.
@@ -244,4 +246,21 @@ model Session {
 
   @@index([expire], map: "IDX_session_expire")
   @@map("session")
+}
+
+// Stage 11: an invite link for a flatmate (joint tenant). Only the SHA-256 of
+// the token is stored; the link is shown to the owner once. Single use,
+// expires after 7 days.
+model Invite {
+  id          String    @id @default(cuid())
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([householdId])
 }

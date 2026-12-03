@@ -95,7 +95,7 @@ authRouter.post('/register', registerLimiter, validate(registration), async (req
   }
 
   await startSession(req, user, user.memberships[0].householdId);
-  res.status(201).json({ user: publicUser(user) });
+  res.status(201).json({ user: { ...publicUser(user), role: 'OWNER' } });
 });
 
 authRouter.post('/login', loginIpLimiter, loginLimiter, validate(credentials), async (req, res) => {
@@ -103,7 +103,9 @@ authRouter.post('/login', loginIpLimiter, loginLimiter, validate(credentials), a
 
   const user = await prisma.user.findUnique({
     where: { email },
-    include: { memberships: { orderBy: { createdAt: 'asc' }, take: 1 } },
+    // Stage 11: the household joined most recently (a flatmate lands in the
+    // shared one). Settings can switch.
+    include: { memberships: { orderBy: { createdAt: 'desc' }, take: 1 } },
   });
   // Same message whether the email or the password is wrong.
   const ok = user && (await argon2.verify(user.passwordHash, password));
@@ -112,7 +114,7 @@ authRouter.post('/login', loginIpLimiter, loginLimiter, validate(credentials), a
   }
 
   await startSession(req, user, user.memberships[0].householdId);
-  res.json({ user: publicUser(user) });
+  res.json({ user: { ...publicUser(user), role: user.memberships[0].role } });
 });
 
 authRouter.post('/logout', (req, res, next) => {
@@ -130,5 +132,5 @@ authRouter.get('/me', requireAuth, async (req, res) => {
     select: { id: true, name: true, email: true, postcode: true },
   });
   if (!user) return res.status(401).json({ error: 'Please log in' });
-  res.json({ user });
+  res.json({ user: { ...user, role: req.role } }); // role in the current household
 });

@@ -6,6 +6,7 @@ import Field, { buttonClass, inputClass } from '../components/Field.jsx';
 import { CalendarIcon, HouseIcon, PencilIcon, PoundIcon, ShieldIcon } from '../components/icons.jsx';
 import { longDate, money } from '../keyDates.js';
 import { useTenancy } from '../tenancy.jsx';
+import { useAuth } from '../auth.jsx';
 
 const EMPTY = {
   nickname: '',
@@ -45,6 +46,8 @@ const rentRule = (t) =>
 
 export default function MyTenancy() {
   const { tenancies, current, setCurrentId, refresh, failed } = useTenancy();
+  // Only the household owner can delete a tenancy (flatmates are MEMBERs).
+  const canDelete = useAuth().user?.role !== 'MEMBER';
   // Which form is open: a tenancy's id (editing it), 'new', or null.
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -157,7 +160,7 @@ export default function MyTenancy() {
                   isCurrent={current?.id === t.id}
                   showCurrent={tenancies.length > 1}
                   onEdit={() => { setNotice(null); setEditing(t.id); }}
-                  onDelete={() => askDelete(t)}
+                  onDelete={canDelete ? () => askDelete(t) : null}
                   onMakeCurrent={() => setCurrentId(t.id)}
                 />
               </li>
@@ -269,10 +272,10 @@ function TenancyTile({ t, isCurrent, showCurrent, onEdit, onDelete, onMakeCurren
             Show on Home
           </button>
         )}
-        <button onClick={onDelete} aria-label={`Delete ${t.nickname}`}
+        {onDelete && <button onClick={onDelete} aria-label={`Delete ${t.nickname}`}
           className="ml-auto rounded-lg px-3 py-1.5 text-sm text-slate-500 hover:bg-red-50 hover:text-red-700">
           Delete
-        </button>
+        </button>}
       </div>
     </article>
   );

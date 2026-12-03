@@ -11,6 +11,7 @@ import Clauses from './pages/Clauses.jsx';
 import Ask from './pages/Ask.jsx';
 import MyTenancy from './pages/MyTenancy.jsx';
 import Settings from './pages/Settings.jsx';
+import Join from './pages/Join.jsx';
 
 export default function App() {
   return (
@@ -20,6 +21,8 @@ export default function App() {
           {/* Full-screen pages with their own split layout. */}
           <Route path="/register" element={<GuestOnly><AuthForm mode="register" /></GuestOnly>} />
           <Route path="/login" element={<GuestOnly><AuthForm mode="login" /></GuestOnly>} />
+          {/* Stage 11: an invite link. Works logged in or out. */}
+          <Route path="/join/:token" element={<Join />} />
 
           {/* Everything else needs a login and uses the sidebar layout. */}
           <Route element={<RequireLogin><TenancyProvider><AppShell /></TenancyProvider></RequireLogin>}>

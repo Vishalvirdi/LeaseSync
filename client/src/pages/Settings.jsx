@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { getSettings, saveReminders } from '../api.js';
+import {
+  cancelInvite, createInvite, getHousehold, getSettings, leaveHousehold, removeMember, saveReminders, switchHousehold,
+} from '../api.js';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { useTenancy } from '../tenancy.jsx';
 import PageLoader from '../components/PageLoader.jsx';
 import ForwardCard from '../components/ForwardCard.jsx';
 import { buttonClass } from '../components/Field.jsx';
 import { ArrowRightIcon, CalendarIcon, LockIcon, PencilIcon } from '../components/icons.jsx';
 
-// Stage 10: Settings. Reminder emails now; flatmates (Stage 11) and privacy
-// (Stage 12) show as "Coming soon", with no made-up data.
+// Settings: reminder emails (Stage 10), flatmates (Stage 11). Privacy
+// (Stage 12) shows as "Coming soon", with no made-up data.
 const REMINDERS = [
   { key: 'sevenDays', label: '7 days before', hint: 'Rent days and key dates, a week ahead.' },
   { key: 'oneDay', label: '1 day before', hint: 'A last reminder the day before.' },
@@ -61,13 +64,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <section aria-label="Flatmates" className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70">
-        <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-          <PencilIcon className="h-5 w-5 text-teal-700" /> Flatmates and tenancy access
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Coming soon</span>
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">Invite flatmates to share your tenancy&apos;s dates and documents.</p>
-      </section>
+      <FlatmatesCard />
 
       <section aria-label="Privacy" className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70">
         <h2 className="flex items-center gap-2 font-semibold text-slate-900">
@@ -143,6 +140,206 @@ function RemindersCard({ settings, onSaved }) {
         Sent to <span className="font-medium text-slate-700">{settings.email}</span>, by email only.
         {!settings.mailOn && " Emails aren't switched on on this server yet."}
       </p>
+    </section>
+  );
+}
+
+const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// Stage 11: who shares this household. The owner invites and removes
+// flatmates; a member can leave. Anyone in several households can switch.
+function FlatmatesCard() {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [link, setLink] = useState(null); // the new invite link, shown once
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [confirm, setConfirm] = useState(null); // { kind: 'remove', member } | { kind: 'leave' }
+  const [confirmError, setConfirmError] = useState(null);
+
+  function load() {
+    setFailed(false);
+    return getHousehold().then(setData).catch(() => setFailed(true));
+  }
+  useEffect(() => { load(); }, []);
+
+  async function invite() {
+    setBusy(true);
+    setError(null);
+    setCopied(false);
+    try {
+      setLink((await createInvite()).url);
+      await load();
+    } catch (err) {
+      setError(err.message || "Couldn't make an invite link. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  async function cancel(id) {
+    setError(null);
+    try {
+      await cancelInvite(id);
+      await load();
+    } catch (err) {
+      setError(err.message || "Couldn't cancel it. Try again.");
+    }
+  }
+
+  async function onConfirm() {
+    setBusy(true);
+    setConfirmError(null);
+    try {
+      if (confirm.kind === 'remove') {
+        await removeMember(confirm.member.id);
+        setConfirm(null);
+        await load();
+      } else {
+        await leaveHousehold();
+        window.location.assign('/'); // back to your own household
+        return;
+      }
+    } catch (err) {
+      setConfirmError(err.message || 'Something went wrong. Try again.');
+    }
+    setBusy(false);
+  }
+
+  async function onSwitch(e) {
+    setError(null);
+    try {
+      await switchHousehold(e.target.value);
+      window.location.assign('/');
+    } catch (err) {
+      setError(err.message || "Couldn't switch. Try again.");
+    }
+  }
+
+  const isOwner = data?.role === 'OWNER';
+
+  return (
+    <section aria-label="Flatmates" className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+            <PencilIcon className="h-5 w-5 text-teal-700" /> Flatmates and tenancy access
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Joint tenants share {data ? <strong>{data.name}</strong> : 'this household'}: its tenancies, terms, dates and Ask.
+          </p>
+        </div>
+        {isOwner && (
+          <button onClick={invite} disabled={busy} className={`${buttonClass} inline-flex items-center gap-2`}>
+            {busy && !confirm && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />}
+            Invite a flatmate
+          </button>
+        )}
+      </div>
+
+      {failed && (
+        <p className="mt-3 text-sm text-slate-700">
+          Couldn&apos;t load your household. <button onClick={load} className="font-semibold text-teal-700 hover:underline">Try again</button>
+        </p>
+      )}
+      {!data && !failed && <p className="mt-3 text-sm text-slate-500">Loading…</p>}
+
+      {link && (
+        <div className="mt-4 space-y-2 rounded-xl bg-teal-50 p-3 ring-1 ring-teal-100">
+          <p className="text-xs font-semibold text-teal-900">Send this link to your flatmate</p>
+          <p data-testid="invite-url" className="break-all rounded-lg bg-white px-2 py-1.5 font-mono text-xs text-slate-800 ring-1 ring-slate-200">{link}</p>
+          <div className="flex items-center gap-3">
+            <button onClick={copy} className="text-sm font-semibold text-teal-700 hover:underline">{copied ? 'Copied' : 'Copy link'}</button>
+            <span className="text-xs text-slate-600">Shown once. Works once, for 7 days.</span>
+          </div>
+        </div>
+      )}
+
+      {data && (
+        <>
+          <ul className="mt-4 divide-y divide-slate-100" aria-label="Members">
+            {data.members.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center gap-3 py-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-700 text-sm font-semibold text-white" aria-hidden="true">
+                  {(m.name || m.email)[0].toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-slate-900">{m.name || m.email}{m.you && ' (you)'}</p>
+                  <p className="truncate text-xs text-slate-500">{m.email}</p>
+                </div>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${m.role === 'OWNER' ? 'bg-teal-50 text-teal-800' : 'bg-slate-100 text-slate-700'}`}>
+                  {m.role === 'OWNER' ? 'Owner' : 'Member'}
+                </span>
+                <span className="text-xs text-slate-500">Joined {shortDate(m.joinedAt)}</span>
+                {isOwner && !m.you && (
+                  <button onClick={() => { setConfirmError(null); setConfirm({ kind: 'remove', member: m }); }}
+                    aria-label={`Remove ${m.name || m.email}`}
+                    className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-red-50 hover:text-red-700">
+                    Remove
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {isOwner && data.invites.length > 0 && (
+            <ul className="mt-2 space-y-1" aria-label="Open invites">
+              {data.invites.map((i) => (
+                <li key={i.id} className="flex items-center gap-3 text-xs text-slate-600">
+                  Invite link, unused, expires {shortDate(i.expiresAt)}
+                  <button onClick={() => cancel(i.id)} className="font-semibold text-slate-500 hover:text-red-700">Cancel</button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!isOwner && (
+            <button onClick={() => { setConfirmError(null); setConfirm({ kind: 'leave' }); }}
+              className="mt-3 text-sm font-medium text-red-700 hover:underline">
+              Leave this household
+            </button>
+          )}
+
+          {data.households.length > 1 && (
+            <label className="mt-4 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+              Household you&apos;re viewing
+              <select value={data.households.find((h) => h.current)?.id} onChange={onSwitch}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm">
+                {data.households.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+              </select>
+            </label>
+          )}
+
+          <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            In a joint tenancy, everyone named on the agreement usually shares responsibility for the whole rent.{' '}
+            <a href="https://england.shelter.org.uk/housing_advice/private_renting" target="_blank" rel="noreferrer" className="underline">Shelter explains more</a>.
+          </p>
+        </>
+      )}
+      {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
+
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        title={confirm?.kind === 'leave' ? 'Leave this household?' : `Remove ${confirm?.member?.name || 'this flatmate'}?`}
+        message={confirm?.kind === 'leave'
+          ? "You'll stop seeing its tenancy. You can join again with a new invite."
+          : "They'll stop seeing this household's tenancies straight away. Nothing they added is deleted."}
+        confirmLabel={confirm?.kind === 'leave' ? 'Leave' : 'Remove'}
+        busy={busy && Boolean(confirm)}
+        error={confirmError}
+        onConfirm={onConfirm}
+        onCancel={() => setConfirm(null)}
+      />
     </section>
   );
 }

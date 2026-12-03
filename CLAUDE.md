@@ -156,6 +156,19 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
     - Client: `pages/Settings.jsx` (reminder switches that save on click, ForwardCard, a calendar link card, Flatmates and Privacy "Coming soon"). `components/ForwardCard.jsx` moved out of Documents. There's a nav item.
     - The Calendar "Add" button shows "Adding…", the grid shows "Updating calendar…" and jumps to the date's month, and only then does it say "Added".
     - Tests: `tests/reminders.spec.js`.
+  - **Stage 11, shared tenancy for joint tenants (branch `stage_11`).**
+    - `Invite` model (householdId, `tokenHash` unique, createdById, expiresAt, usedAt). Migration `stage11_invites`. The token is 32 random bytes (43 characters, base64url); only its SHA-256 is stored and the link is shown once. Links are single use, last 7 days, and a household can have at most 10 open.
+    - `requireAuth` is now async and checks the membership on **every** request; it sets `req.role`. If the membership is gone (the user was removed), the session moves to the user's oldest household, so the old household's tenancy gives 404.
+    - Login opens the household joined **most recently**, so a flatmate lands in the shared one. Register, login and `me` return `role`.
+    - `routes/household.js`:
+      - `/api/household`: `GET` returns name ("Sam's household", named after the owner), role, members, open invites (owner only) and households. Also `POST /invites`, `DELETE /invites/:id`, `DELETE /members/:id`, `POST /leave` (members only) and `POST /switch`. Owner-only actions give 403.
+      - `/api/invites/:token`: `GET` (no login needed) returns 404 if unknown and 410 if expired or used. `POST /accept` (login needed) uses the invite in a transaction, adds a MEMBER membership and switches the session. Both are limited by `inviteLimiter`.
+    - Test only: `POST /api/test/expire-invite`.
+    - Client:
+      - `pages/Join.jsx` at `/join/:token` works logged in or out. "Create an account" and "Log in" carry `?next=/join/<token>`; `nextPath()` in auth.jsx only allows that exact form. Joining reloads the page.
+      - Settings has a `FlatmatesCard`: invite (link shown once, with Copy), open invites with Cancel, members with Remove (ConfirmDialog), Leave for members, a household switcher when there are several, and the joint-tenancy note.
+      - MyTenancy hides Delete for members.
+    - Tests: `tests/flatmates.spec.js`, using two browser contexts.
   - `lib/ics.js`: a hand-written RFC 5545 builder (escaping, lines folded at 75 bytes, CRLF). It's used instead of `ical-generator`, so there's no new dependency.
   - `rules/rent.js` also has `rentDueDatesBetween` and `rentRecurrenceRule`. Rent due on the 29th–31st becomes `BYMONTHDAY=28,…,N;BYSETPOS=-1`, so short months get their last day.
   - `rules/rent.js`: `rentDueDates`, `daysBetween` and `todayInUK`. All the maths is done in UTC.
