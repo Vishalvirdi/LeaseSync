@@ -21,21 +21,19 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
 - **Don't merge to `main` yourself.** Push the branch; I merge through a PR.
 - **Commits from PowerShell:** write the message to a file and run `git commit -F <file>`. A here-string gets split into pathspecs.
 
-## Status (last updated 2026-12-01)
+## Status (last updated 2026-12-03)
 
-| Branch | Head | Contents |
-|---|---|---|
-| `main` | `f891b88` on origin | Stages 1–3 and the dashboard (PRs #1, #3 and #4 merged) |
-| `stage_2` | `5fe6dd0` | Stage 2 plus review fixes, the sign-up/login redesign, name, postcode, strong passwords, the "Bad origin" fix (PR #2) |
-| `stage_3` | `8ce7a51` | Stage 3 and the Home dashboard. Merged to `main` (PR #4, `f891b88`). |
-| `stage_4` | `b68295f` | Stage 4: key dates, the calendar, the ICS feed, and the design mock-ups in `docs/design/` (pushed) |
-| `stage_5` | uncommitted | Stage 5: document upload, per-page text and redaction. Built from `stage_4`. |
+**All 12 stages of the build plan are built, merged into `main` and live** at https://leasesync.onrender.com, plus the PDF "Download my data" (branch `export_pdf`).
 
-- **Stages 1–2:** done.
-- **Stage 3:** the code is done and merged (PR #4). The account setup (Neon, Render, GitHub secret, branch protection) is still to do; see `docs/DEPLOY.md`.
-- **Stage 4:** built on `stage_4`: the KeyDate model, the calendar page, key dates and the private ICS feed. The one check left is "Google or Apple Calendar shows the rent days", which needs the live site.
-- **Stage 5:** built on `stage_5`: upload, per-page text and redaction (details below). Photos and scanned PDFs are checked, then refused with 422 until Gemini arrives in Stage 6.
-- **Last full check (2026-12-01, `stage_5`):** 52/52 Playwright tests passed and the audit was clean. The production image applied all 5 migrations to an empty database and read an uploaded 12-page PDF (simulated HTTPS).
+- **`main`:** `991eca3` on origin. CI is green: all Playwright tests (134+) and the audit. Render deploys after CI passes.
+- **Live smoke tests:** `npm run test:live` (5 tests, no AI calls; the test account deletes itself). The last run on 2026-12-03 passed 5/5.
+- **Stage branches** (`stage_2` … `stage_12`, `export_pdf`) are all merged and kept for history. Start new work on a new branch from `main`.
+- **Production setup is done:** Neon, Render (Docker), the GitHub secrets (`RENDER_DEPLOY_HOOK_URL`, `APP_URL`, `CRON_SECRET`), the Gmail inbox for letters, and the hourly Tick workflow. The repo is **public**: never commit secrets, and remember that CI logs are public too.
+- **Still for the user to do** (the unticked items in `docs/SECURITY.md`):
+  - a 60-second demo GIF at `docs/demo.gif` (the README has a placeholder comment);
+  - check that Dependabot alerts are on;
+  - set `MAIL_MODE=smtp` and `APP_URL` on Render, so reminder emails actually send;
+  - use made-up agreements only until there's a paid Gemini tier.
 
 ## Architecture
 
@@ -263,25 +261,20 @@ Screen designs for every stage are in `docs/design/`. Read its README before bui
 - **Disk space on C:** keeps running out, and that crashes Docker, Node ("heap out of memory") and npm. The npm cache is on `E:\npm-cache`. Check `(Get-PSDrive C).Free` first when anything crashes.
 - **The production image is 747 MB** (it was 253 MB) because it includes the Prisma CLI for migrations. Slim it down later if needed.
 - **npm 12 blocks install scripts** for argon2, prisma and @prisma/engines. They still work: argon2 ships prebuilt binaries and the Prisma engines are present.
-- **Open PR #1 comments:** add `AI_MODE: 'fake'` to the Playwright `webServer.env`, and reword the localhost comment in `docker-compose.yml` (Linux needs Docker Engine 28 or later).
-- **Open minor CodeRabbit comments on PR #2:**
+- **Old review items, fixed:** `AI_MODE: 'fake'` in the Playwright `webServer.env`; `requireAuth` checks the membership on every request (Stage 11); login timing (Stage 12). The server also refuses infinite deposits, because Zod `.int().max()` rejects them.
+- **Old minor review items, still open:**
   - A failed `/me` check is treated as being logged out.
-  - Infinite deposit amounts aren't rejected.
   - A slow tenancy load can overwrite edits.
   - `SEED_PASSWORD` length isn't checked.
-  - `requireAuth` should check household membership on every request (the most important one).
+  - The localhost comment in `docker-compose.yml` should be reworded (Linux needs Docker Engine 28 or later); this may already be done.
 - **No `gh` CLI:** read PRs through the GitHub REST API instead. The CodeRabbit CLI is at `%LOCALAPPDATA%\Programs\coderabbit\coderabbit.exe`.
 - **`docs/LEARNINGS.md`** still has empty bullets for Stages 1–3.
 
 ## Next steps
 
-1. Open a PR from `stage_4` to `main`. Let CI and CodeRabbit run, then fix any failures or valid findings. The user merges it.
-2. Do the account setup in `docs/DEPLOY.md`: Neon (`DATABASE_URL` and `DIRECT_URL`), Render (Docker, health check `/api/health`, `SESSION_SECRET`, auto-deploy off), the GitHub secret `RENDER_DEPLOY_HOOK_URL`, branch protection requiring **test**, and Dependabot.
-3. Fix the open review comments, starting with the household check in `requireAuth` and `AI_MODE: 'fake'`.
-4. Once the site is live, subscribe to the ICS link in Google Calendar to finish Stage 4.
-5. Finish Stage 6:
-   - The user creates a Gemini key (AI Studio, no billing) and puts it in `server/.env`, then runs `npm run try-ai` until it scores 90% or more with no hostile mistakes.
-   - Save good real answers as new fixtures.
-   - Then the follow-up: photos and scans through Gemini page transcription, which the user chose to do after Stage 6.
-6. Stage 7 is built on `stage_7` (97/97 tests). Next is Stage 8, "Ask your tenancy": `askTenancy` in `gemini.js`, quotes checked, 20 questions per day, see `docs/design/08-ask.png`.
-6. Fill in `docs/LEARNINGS.md`.
+The build plan is finished. Possible next work, from README "What I'd add next" (ask the user first):
+
+1. Photos and scanned PDFs, read through Gemini page transcription. They're currently refused with 422.
+2. A paid Gemini tier before any real agreement. Only `server/src/ai/gemini.js` changes; read the ICO guidance first.
+3. The remaining small review items above, and filling in `docs/LEARNINGS.md`.
+4. Later ideas: a landlord edition, Wales and Scotland rule sets, a repair log with photos (needs file storage), and a move-in and move-out checklist.
