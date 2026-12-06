@@ -14,7 +14,9 @@ LeaseSync turns a tenancy agreement into a calm calendar of rent, deadlines and 
      ![LeaseSync demo](docs/demo.gif) -->
 
 **Live site:** https://leasesync.onrender.com (use made-up agreements only)
-**Live demo:** https://github.com/user-attachments/assets/ceaaafc0-e39e-4f83-b55c-6b7a0ebe21f6
+
+
+**Live demo:** https://github.com/user-attachments/assets/ceaaafc0-e39e-4f83-b55c-6b7a0ebe21f6 
 ---
 
 ## Contents
